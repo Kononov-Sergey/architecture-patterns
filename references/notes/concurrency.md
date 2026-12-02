@@ -3,6 +3,8 @@
 - Конфликт редок и допустимо обнаружить его при сохранении — [Optimistic Offline Lock](../patterns/optimistic-offline-lock.md).
 - Конфликт частый и терять сделанные правки дорого — [Pessimistic Offline Lock](../patterns/pessimistic-offline-lock.md).
 - Инвариант зависит от нескольких строк — [Serializable](../patterns/serializable.md).
+- Версия передаётся по HTTP — [условная запись с If-Match](../patterns/http-conditional-update.md).
+- Правило можно выразить в схеме — [инварианты базы данных](database-invariants.md).
 
 Условная запись по версии позволяет обнаружить устаревшую правку одной строки,
 если все соответствующие пути записи обновляют версию. Два клиента читают одну
