@@ -1,0 +1,22 @@
+{
+  "topics": {
+    "persistence": {"note": "notes/persistence.md", "related": ["concurrency"], "sources": ["unit-of-work", "data-mapper"]},
+    "concurrency": {"note": "notes/concurrency.md", "related": ["persistence"], "sources": ["postgres-isolation", "hermitage", "offline-lock"]},
+    "delivery": {"note": "notes/delivery.md", "related": ["http"], "sources": ["outbox", "idempotent-receiver"]},
+    "http": {"note": "notes/http.md", "related": ["delivery", "overload"], "sources": ["rfc-idempotency", "aws-retry"]},
+    "overload": {"note": "notes/overload.md", "related": ["http"], "sources": ["google-overload", "tail-at-scale"]}
+  },
+  "sources": {
+    "unit-of-work": {"title": "Fowler: Unit of Work", "url": "https://martinfowler.com/eaaCatalog/unitOfWork.html"},
+    "data-mapper": {"title": "Fowler: Data Mapper", "url": "https://martinfowler.com/eaaCatalog/dataMapper.html"},
+    "postgres-isolation": {"title": "PostgreSQL 18 §13.2 — use the matching project version", "url": "https://www.postgresql.org/docs/18/transaction-iso.html"},
+    "hermitage": {"title": "Hermitage isolation tests", "url": "https://github.com/ept/hermitage"},
+    "offline-lock": {"title": "Fowler: Optimistic Offline Lock", "url": "https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html"},
+    "outbox": {"title": "Richardson: Transactional Outbox", "url": "https://microservices.io/patterns/data/transactional-outbox.html"},
+    "idempotent-receiver": {"title": "Enterprise Integration Patterns: Idempotent Receiver", "url": "https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html"},
+    "rfc-idempotency": {"title": "RFC 9110 §9.2.2, Idempotent Methods", "url": "https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2"},
+    "aws-retry": {"title": "AWS: Timeouts, retries, and backoff with jitter", "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"},
+    "google-overload": {"title": "Google SRE, chapter 22: Addressing Cascading Failures", "url": "https://sre.google/sre-book/addressing-cascading-failures/"},
+    "tail-at-scale": {"title": "Dean and Barroso: The Tail at Scale", "url": "https://research.google/pubs/the-tail-at-scale/"}
+  }
+}

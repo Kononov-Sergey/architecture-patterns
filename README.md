@@ -1,5 +1,29 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+# Architecture Patterns
 
-# architecture-patterns
+Личный навык для выбора инженерных подходов. Заметки пишутся свободно.
+В JSON хранится компактный граф: темы ссылаются на соседние темы, заметки и
+первоисточники. Источник можно связать с несколькими темами.
 
-Created in [T3 Code](https://t3.codes).
+Из корня репозитория список тем:
+
+```sh
+jq -r '.topics | keys[]' references/graph.json
+```
+
+Материал по теме вместе с её соседями и разрешёнными ссылками на источники:
+
+```sh
+jq --arg topic 'delivery' '
+  . as $graph
+  | ($graph.topics[$topic] // error("Unknown topic: " + $topic)) as $entry
+  | ([$topic] + $entry.related)[]
+  | . as $id
+  | $graph.topics[$id]
+  | {id: $id, note, sources: [.sources[] as $source | $graph.sources[$source]]}
+' references/graph.json
+```
+
+Чтобы пополнить граф, добавь заметку или ссылку в существующую тему либо заведи
+новую тему. Новую книгу можно добавить в [каталог](references/books.md).
+Для стороннего текста сначала проверь разрешение на распространение конкретной
+редакции и сохрани атрибуцию. В стартовом наборе авторские заметки и ссылки.
