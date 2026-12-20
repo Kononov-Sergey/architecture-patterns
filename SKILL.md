@@ -1,6 +1,6 @@
 ---
 name: architecture-patterns
-description: Find engineering approaches and primary sources when choosing how to preserve a system invariant across persistence, concurrent changes, message delivery, HTTP retries, and overload.
+description: Find engineering approaches and primary sources when choosing how to preserve a system invariant across persistence, concurrent changes, message delivery, HTTP retries, overload, database constraints, HTTP APIs, caching, authorization, sessions, validation, migrations, domain logic, observability, queues, integrations, distributed systems, and recovery.
 ---
 
 # Architecture Patterns
@@ -8,7 +8,8 @@ description: Find engineering approaches and primary sources when choosing how t
 1. Start with the problem cards in README.md. Match the symptom and the
    invariant to the task and repository facts. Open only the relevant cards
    and the pattern pages they point to. Use references/graph.json for topic
-   lookup when useful.
+   and neighbor lookup when useful. Open the pattern page to check limits
+   and follow the exact primary source.
 2. If no card matches or none of its patterns fit the invariant and project
    constraints, search the relevant original catalog, standard, or official
    documentation directly. Use references/primary-sources.md as a starting

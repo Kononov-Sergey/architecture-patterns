@@ -2,4 +2,4 @@
 
 Дальние страницы медленные, а после вставки записи сдвигаются между страницами.
 
-- [Offset и cursor pagination](../patterns/pagination-strategies.md) — Offset отбрасывает первые N результатов. Курсор задаёт границу по значениям упорядоченных полей..
+- [Offset и cursor pagination](../patterns/pagination-strategies.md) — Offset отбрасывает первые N результатов. Курсор задаёт границу по значениям упорядоченных полей.

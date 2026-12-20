@@ -4,8 +4,10 @@
 
 ## 1. Карточки проблем
 
-Открой карточку по симптому и перейди к подходящему паттерну. В каждой записи
-паттерна есть описание, текстовая схема, пример, ограничения и первоисточник.
+Открой карточку по симптому и перейди к подходящему паттерну. Сначала
+сформулируй, что должно остаться истинным при сбое, повторе или конкурентном
+изменении. На странице паттерна проверь текстовую схему, применимость,
+ограничения и первоисточник.
 
 - Часть операции сохранилась после ошибки или доменная модель зависит от схемы БД — [граница записи](references/notes/persistence.md).
 - Параллельные правки теряются или вместе нарушают общий инвариант — [конкурентные изменения](references/notes/concurrency.md).
@@ -15,58 +17,66 @@
 
 ### Веб: данные и HTTP
 
-- [Инварианты базы данных](references/notes/database-invariants.md)
-- [Устаревшие правки через HTTP](references/notes/conditional-updates.md)
-- [Пагинация изменяющегося списка](references/notes/pagination.md)
-- [Приложение делает слишком много запросов к БД](references/notes/query-performance.md)
-- [Разные форматы ошибок API](references/notes/api-errors.md)
-- [Долгие операции через HTTP](references/notes/async-http.md)
-- [Кэш возвращает неподходящее значение](references/notes/caching.md)
+- [Инварианты базы данных](references/notes/database-invariants.md) — дубли при параллельной записи, upsert.
+- [Устаревшие правки через HTTP](references/notes/conditional-updates.md) — If-Match и потерянное обновление.
+- [Пагинация изменяющегося списка](references/notes/pagination.md) — offset, cursor, сдвиг страниц.
+- [Приложение делает слишком много запросов к БД](references/notes/query-performance.md) — N+1, Identity Map, EXPLAIN.
+- [Разные форматы ошибок API](references/notes/api-errors.md) — стабильный type вместо разбора текста.
+- [Долгие операции через HTTP](references/notes/async-http.md) — отчёт или импорт не укладывается в запрос.
+- [Кэш возвращает неподходящее значение](references/notes/caching.md) — устаревший ответ или неверный вариант.
 
 ### Веб: доступ, релизы и структура
 
-- [Доступ к чужому ресурсу](references/notes/resource-access.md)
-- [Сессия остаётся активной после смены прав](references/notes/sessions.md)
-- [Приложение принимает данные и файлы извне](references/notes/untrusted-input.md)
-- [Повтор POST или вебхука](references/notes/duplicate-integrations.md)
-- [Старый и новый код работают одновременно](references/notes/rolling-changes.md)
-- [Бизнес-правила размазаны по входам приложения](references/notes/domain-logic.md)
-- [Причина задержек теряется между компонентами](references/notes/observability.md)
+- [Доступ к чужому ресурсу](references/notes/resource-access.md) — авторизация объекта и RLS.
+- [Сессия остаётся активной после смены прав](references/notes/sessions.md) — отзыв сессии и CSRF.
+- [Приложение принимает данные и файлы извне](references/notes/untrusted-input.md) — валидация, SQL, загрузка файлов.
+- [Повтор POST или вебхука](references/notes/duplicate-integrations.md) — ключ идемпотентности и inbox.
+- [Старый и новый код работают одновременно](references/notes/rolling-changes.md) — миграция схемы без остановки.
+- [Бизнес-правила размазаны по входам приложения](references/notes/domain-logic.md) — HTTP, CLI и воркеры расходятся.
+- [Причина задержек теряется между компонентами](references/notes/observability.md) — метрики, трасса и контекст.
 
 ### Очереди, интеграции и несколько сервисов
 
-- [Очередь растёт, задача постоянно падает](references/notes/background-queues.md)
-- [Одна зависимость замедляет весь сервис](references/notes/dependency-isolation.md)
-- [Запись сразу не видна при чтении](references/notes/replica-reads.md)
-- [Операция в нескольких сервисах выполнена частично](references/notes/cross-service-workflows.md)
-- [События пришли в другом порядке или нужна перестройка](references/notes/event-ordering.md)
-- [Ответ собирается из нескольких сервисов](references/notes/cross-service-reads.md)
-- [Изменение контракта ломает независимых клиентов](references/notes/contract-evolution.md)
+- [Очередь растёт, задача постоянно падает](references/notes/background-queues.md) — всплеск нагрузки и вечные повторы.
+- [Одна зависимость замедляет весь сервис](references/notes/dependency-isolation.md) — пул занят деградировавшим вызовом.
+- [Запись сразу не видна при чтении](references/notes/replica-reads.md) — отстающая реплика после записи.
+- [Операция в нескольких сервисах выполнена частично](references/notes/cross-service-workflows.md) — Saga и компенсации.
+- [События пришли в другом порядке или нужна перестройка](references/notes/event-ordering.md) — ключ раздела и replay проекции.
+- [Ответ собирается из нескольких сервисов](references/notes/cross-service-reads.md) — API Composition и CQRS.
+- [Изменение контракта ломает независимых клиентов](references/notes/contract-evolution.md) — совместимость схем и контракты потребителей.
 
 ### Распределённые системы
 
-- [Один раздел перегружен, остальные простаивают](references/notes/partition-hotspots.md)
-- [После сбоя два узла считают себя лидером](references/notes/leader-election.md)
-- [Поздние события меняют уже посчитанный результат](references/notes/late-stream-events.md)
-- [Резервная копия есть, восстановление не проверено](references/notes/data-recovery.md)
+- [Один раздел перегружен, остальные простаивают](references/notes/partition-hotspots.md) — горячий ключ и ребалансировка.
+- [После сбоя два узла считают себя лидером](references/notes/leader-election.md) — кворум и Raft.
+- [Поздние события меняют уже посчитанный результат](references/notes/late-stream-events.md) — event time и watermarks.
+- [Резервная копия есть, восстановление не проверено](references/notes/data-recovery.md) — RPO, RTO и PITR.
 
 ## 2. Прямой поиск по первоисточникам
 
 Если подходящей карточки нет или её паттерны не подходят, выбери
 [первоисточник](references/primary-sources.md) и ищи там напрямую по симптому
 и нужной гарантии. Ищи также подходы, которых пока нет в локальном каталоге.
-Открой страницу паттерна или точный раздел документации и проверь применимость
-к условиям задачи.
+Открой страницу паттерна или точный раздел документации, сверь версию
+технологии проекта и проверь применимость к условиям задачи. Если источник
+не устанавливает нужную гарантию, явно зафиксируй, чего не хватает.
 
 Пример. Адреса клиента редактируются как один набор. Блокировки отдельных
 адресов оставляют окно для конфликта на уровне набора. Если подходы карточки
-конкурентных изменений не подходят, в каталоге Fowler можно найти
+[конкурентных изменений](references/notes/concurrency.md) не подходят, в каталоге
+Fowler можно найти
 [Coarse-Grained Lock](https://martinfowler.com/eaaCatalog/coarseGrainedLock.html)
-и проверить, подходит ли одна блокировка на весь набор.
+и проверить, подходит ли одна блокировка на весь набор. Все пути изменения
+набора должны входить в один протокол; цена решения — конкуренция за общую
+блокировку.
 
 ## Поиск через JSON
 
-Граф связывает карточки, соседние темы и источники. Список тем из корня репозитория
+Граф связывает карточки, соседние темы и источники. Поле `note` разрешается
+относительно `references/`, `related` задаёт соседние темы, `sources` содержит
+подборку внешних материалов. Локальные паттерны открывай по ссылкам карточки:
+подборка графа не заменяет страницу паттерна и точный раздел документации.
+Список тем из корня репозитория
 
 ```sh
 jq -r '.topics | keys[]' references/graph.json
@@ -84,6 +94,8 @@ jq --arg topic 'delivery' '
   | {id: $id, note, sources: [.sources[] as $source | $graph.sources[$source]]}
 ' references/graph.json
 ```
+
+## Добавление паттерна
 
 Чтобы добавить паттерн, создай отдельный Markdown в `references/patterns/`
 и поставь ссылки из подходящих карточек. Схему запиши текстом: одна строка
