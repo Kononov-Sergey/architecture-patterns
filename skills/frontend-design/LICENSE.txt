@@ -1,0 +1,12 @@
+Frontend Design skill license
+
+Permission is granted to use, copy, modify, and distribute this skill and its
+supporting files for personal or commercial use, with or without modification,
+provided this license text is retained in substantial copies of the skill.
+
+This skill is provided "as is", without warranty of any kind, express or
+implied, including but not limited to warranties of merchantability, fitness
+for a particular purpose, and noninfringement. In no event shall the authors or
+copyright holders be liable for any claim, damages, or other liability, whether
+in an action of contract, tort, or otherwise, arising from, out of, or in
+connection with the skill or the use of the skill.

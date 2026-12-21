@@ -1,0 +1,5 @@
+interface:
+  display_name: "ww"
+  short_description: "Explain the last answer with the missing context"
+policy:
+  allow_implicit_invocation: false

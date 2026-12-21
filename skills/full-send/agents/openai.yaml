@@ -1,0 +1,4 @@
+interface:
+  display_name: "Full Send"
+  short_description: "Ship a PR and ask before irreversible changes"
+  default_prompt: "Use $full-send to take this to a merged PR. Ask me before irreversible changes."
