@@ -1139,13 +1139,8 @@ test('YAML separation, disallowed URI schemes, empty links, and node_modules iso
 test('canonical and compatible representations stay aligned', (t) => {
   if (!isDefault) return t.skip('repository layout is checked only in default mode');
   assert.deepEqual(selectedTree.entries, compatTree.entries);
-  const canonicalReadme = fs.readFileSync(path.join(selectedTree.real, 'README.md'));
-  const compatReadme = fs.readFileSync(path.join(compatTree.real, 'README.md'));
-  const boundary = compatReadme.lastIndexOf('\n## Репозиторий');
-  assert.ok(boundary > 0, 'missing repository section');
-  assert.deepEqual(compatReadme.subarray(0, boundary), canonicalReadme);
   for (const { rel, type } of selectedTree.entries) {
-    if (type !== 'file' || rel === 'README.md') continue;
+    if (type !== 'file') continue;
     assert.equal(
       Buffer.compare(
         fs.readFileSync(path.join(selectedTree.real, rel)),
