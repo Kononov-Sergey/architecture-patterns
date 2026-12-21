@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import MarkdownIt from 'markdown-it';
 
 const SKILL_NAME = 'architecture-patterns';
@@ -44,13 +44,13 @@ function relFromRoot(root, abs) {
 
 function isInside(parent, child) {
   const rel = path.relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
 function containedRealDir(root, dir) {
   const realRoot = safeRealpath(root);
   const realDir = safeRealpath(dir);
-  return Boolean(realRoot && realDir && isInside(realRoot, realDir));
+  return Boolean(realRoot && realDir && isInside(realRoot, realDir) && statSafe(realDir)?.isDirectory());
 }
 
 function hasWhitespace(value) {
@@ -98,13 +98,7 @@ function lstatSafe(abs) {
 }
 
 function isRegularFile(abs) {
-  try {
-    const lst = fs.lstatSync(abs);
-    if (lst.isSymbolicLink()) return fs.statSync(abs).isFile();
-    return lst.isFile();
-  } catch {
-    return false;
-  }
+  return Boolean(statSafe(abs)?.isFile());
 }
 
 export function resolveSkillRoot({ argv = process.argv.slice(2), env = process.env, cwd = process.cwd() } = {}) {
@@ -148,19 +142,16 @@ export function resolveSkillRoot({ argv = process.argv.slice(2), env = process.e
   }
 
   const resolved = source === 'default' ? chosen : path.resolve(cwd, chosen);
-  const st = statSafe(resolved);
-  if (!st) {
+  try {
+    const real = fs.realpathSync(resolved);
+    if (!fs.statSync(real).isDirectory()) {
+      return { ok: false, code: 2, message: `LAUNCH ${source}: ${resolved} — корень должен быть каталогом` };
+    }
+    fs.accessSync(real, fs.constants.R_OK | fs.constants.X_OK);
+    return { ok: true, root: real, source };
+  } catch {
     return { ok: false, code: 2, message: `LAUNCH ${source}: ${resolved} — корень недоступен` };
   }
-  const real = safeRealpath(resolved);
-  if (!real) {
-    return { ok: false, code: 2, message: `LAUNCH ${source}: ${resolved} — корень недоступен` };
-  }
-  const realStat = statSafe(real);
-  if (!realStat || !realStat.isDirectory()) {
-    return { ok: false, code: 2, message: `LAUNCH ${source}: ${resolved} — корень должен быть каталогом` };
-  }
-  return { ok: true, root: real, source };
 }
 
 function parseFrontmatter(text) {
@@ -341,7 +332,6 @@ function splitDest(dest) {
   if (query >= 0) cut = Math.min(cut, query);
   return {
     pathPart: dest.slice(0, cut),
-    fragment: hash >= 0 ? dest.slice(hash) : '',
   };
 }
 
@@ -525,20 +515,15 @@ function checkSkill(root, store, errors) {
     if (!skillHasPointer(doc, pointer)) {
       fail(errors, 'SKILL', 'SKILL.md', pointer, 'нет структурного указателя в теле');
     }
-    const abs = path.join(root, pointer);
-    const real = safeRealpath(abs);
-    if (!real || !isInside(root, real) || !statSafe(real)?.isFile()) {
-      fail(errors, 'SKILL', 'SKILL.md', pointer, 'упомянутый файл отсутствует внутри корня');
-    }
   }
-  for (const mentioned of collectMentionedReferenceFiles(doc)) {
+  const mentionedFiles = new Set([...REQUIRED_SKILL_POINTERS, ...collectMentionedReferenceFiles(doc)]);
+  for (const mentioned of mentionedFiles) {
     const abs = path.join(root, mentioned);
     const real = safeRealpath(abs);
     if (!real || !isInside(root, real) || !statSafe(real)?.isFile()) {
       fail(errors, 'SKILL', 'SKILL.md', mentioned, 'упомянутый файл отсутствует внутри корня');
     }
   }
-  return skill;
 }
 
 function loadGraph(root, errors) {
@@ -569,13 +554,14 @@ function checkGraph(root, graph, store, errors) {
   if (!isPlainObject(graph.sources) || Object.keys(graph.sources).length === 0) {
     fail(errors, 'GRAPH', 'references/graph.json', 'sources', 'нужен непустой объект источников');
   }
-  if (!isPlainObject(graph.topics) || !isPlainObject(graph.sources)) return { notes: new Map() };
+  if (!isPlainObject(graph.topics) || !isPlainObject(graph.sources)) return;
 
   const notesDir = path.join(root, 'references', 'notes');
-  if (!containedRealDir(root, notesDir)) {
-    fail(errors, 'GRAPH', 'references/notes', 'notes', 'каталог карточек выходит за корень скилла');
+  const validNotesDir = containedRealDir(root, notesDir);
+  if (!validNotesDir) {
+    fail(errors, 'GRAPH', 'references/notes', 'notes', 'каталог карточек отсутствует, недоступен или выходит за корень скилла');
   }
-  const notesOnDisk = new Set(containedRealDir(root, notesDir) ? listMarkdown(notesDir) : []);
+  const notesOnDisk = new Set(validNotesDir ? listMarkdown(notesDir) : []);
   const notesInGraph = new Map();
 
   for (const [id, source] of Object.entries(graph.sources)) {
@@ -583,8 +569,8 @@ function checkGraph(root, graph, store, errors) {
       fail(errors, 'GRAPH', 'references/graph.json', id, 'источник должен быть объектом');
       continue;
     }
-    if (!source.title || !String(source.title).trim()) {
-      fail(errors, 'GRAPH', 'references/graph.json', `${id}.title`, 'пустой title');
+    if (typeof source.title !== 'string' || !source.title.trim()) {
+      fail(errors, 'GRAPH', 'references/graph.json', `${id}.title`, 'title должен быть непустой строкой');
     }
     if (typeof source.url !== 'string') {
       fail(errors, 'GRAPH', 'references/graph.json', `${id}.url`, 'url должен быть строкой');
@@ -662,8 +648,6 @@ function checkGraph(root, graph, store, errors) {
       fail(errors, 'GRAPH', `references/notes/${name}`, name, 'карточка на диске отсутствует в графе');
     }
   }
-
-  return { notes: notesInGraph };
 }
 
 function checkLinksAndNavigation(root, store, errors) {
@@ -682,8 +666,8 @@ function checkLinksAndNavigation(root, store, errors) {
 
   const realNotesDir = containedRealDir(root, notesDir) ? safeRealpath(notesDir) : null;
   const realPatternsDir = containedRealDir(root, patternsDir) ? safeRealpath(patternsDir) : null;
-  if (lstatSafe(patternsDir) && !realPatternsDir) {
-    fail(errors, 'NAV', 'references/patterns', 'patterns', 'каталог паттернов выходит за корень скилла');
+  if (!realPatternsDir) {
+    fail(errors, 'NAV', 'references/patterns', 'patterns', 'каталог паттернов отсутствует, недоступен или выходит за корень скилла');
   }
 
   for (const abs of files) {
@@ -756,8 +740,6 @@ function checkLinksAndNavigation(root, store, errors) {
       fail(errors, 'NAV', rel, name, 'нет навигационной HTTP(S) ссылки на внешний материал');
     }
   }
-
-  return { readmeCards };
 }
 
 function localNavigationTargets(root, fromFile, doc) {
@@ -823,7 +805,9 @@ function checkWebhookRoute(root, graph, store, errors) {
   }
 
   const patternDoc = store.getDoc(patternReal);
-  const section = patternDoc.headings.find((heading) => CONSTRAINT_HEADING.test(heading.title));
+  // Prefer a specific section over a page title such as “Webhook Inbox Limits”.
+  const candidates = patternDoc.headings.filter((heading) => CONSTRAINT_HEADING.test(heading.title));
+  const section = candidates.find((heading) => heading.level > 1) ?? candidates[0];
   if (!section || !section.proseText) {
     fail(errors, 'WEBHOOK', `references/patterns/${WEBHOOK_PATTERN}`, 'constraint', 'нет содержательного раздела ограничений');
   }
@@ -872,7 +856,7 @@ export function main(argv = process.argv.slice(2), env = process.env, cwd = proc
   }
 }
 
-const entry = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1])).href : '';
-if (import.meta.url === entry) {
+// Node 20 lacks import.meta.main. Compare canonical paths for symlinked launchers.
+if (import.meta.main ?? (process.argv[1] && safeRealpath(process.argv[1]) === fileURLToPath(import.meta.url))) {
   process.exitCode = main();
 }

@@ -22,7 +22,7 @@ function copyPublicCorpus(sourceRoot = defaultSkillRoot) {
   return dir;
 }
 
-function runCli({ args = [], cwd = repoRoot, env = {}, root } = {}) {
+function runCli({ entry = cliPath, args = [], cwd = repoRoot, env = {}, root } = {}) {
   const childEnv = { ...process.env, ...env };
   if (
     !Object.hasOwn(env, 'ARCHITECTURE_PATTERNS_ROOT') &&
@@ -31,7 +31,7 @@ function runCli({ args = [], cwd = repoRoot, env = {}, root } = {}) {
   ) {
     delete childEnv.ARCHITECTURE_PATTERNS_ROOT;
   }
-  const finalArgs = [cliPath, ...args];
+  const finalArgs = [entry, ...args];
   if (root !== undefined) finalArgs.push('--root', root);
   return spawnSync(process.execPath, finalArgs, {
     cwd,
@@ -120,11 +120,11 @@ function inboxLinks(markdown) {
 test('real corpus and relocated copy pass', (t) => {
   const real = runCli();
   assert.equal(real.status, 0, real.stderr);
-  assert.match(real.stdout, new RegExp(`OK ${canonical(repoRoot)}`));
+  assert.equal(real.stdout.trim(), `OK ${canonical(repoRoot)}`);
   const copy = withCopy(t);
   const relocated = runCli({ root: copy, cwd: os.tmpdir() });
   assert.equal(relocated.status, 0, relocated.stderr);
-  assert.match(relocated.stdout, new RegExp(`OK ${canonical(copy)}`));
+  assert.equal(relocated.stdout.trim(), `OK ${canonical(copy)}`);
   const damaged = withCopy(t, (dir) => {
     write(path.join(dir, 'SKILL.md'), read(path.join(dir, 'SKILL.md')).replace('name: architecture-patterns', 'name: broken-skill'));
   });
@@ -136,14 +136,14 @@ test('real corpus and relocated copy pass', (t) => {
 test('default root ignores cwd and bad env loses to --root', (t) => {
   const fromTmp = runCli({ cwd: os.tmpdir() });
   assert.equal(fromTmp.status, 0, fromTmp.stderr);
-  assert.match(fromTmp.stdout, new RegExp(`OK ${canonical(repoRoot)}`));
+  assert.equal(fromTmp.stdout.trim(), `OK ${canonical(repoRoot)}`);
   const copy = withCopy(t);
   const prioritized = runCli({
     root: copy,
     env: { ARCHITECTURE_PATTERNS_ROOT: path.join(copy, 'missing') },
   });
   assert.equal(prioritized.status, 0, prioritized.stderr);
-  assert.match(prioritized.stdout, new RegExp(`OK ${canonical(copy)}`));
+  assert.equal(prioritized.stdout.trim(), `OK ${canonical(copy)}`);
 });
 
 test('symlink root is accepted', (t) => {
@@ -153,7 +153,41 @@ test('symlink root is accepted', (t) => {
   fs.symlinkSync(copy, link);
   const result = runCli({ root: link });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, new RegExp(`OK ${canonical(copy)}`));
+  assert.equal(result.stdout.trim(), `OK ${canonical(copy)}`);
+});
+
+test('launching through a symlink still runs the CLI', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-cli-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.symlinkSync(repoRoot, path.join(dir, 'skill'), 'dir');
+  fs.symlinkSync(cliPath, path.join(dir, 'validator.mjs'), 'file');
+  fs.mkdirSync(path.join(dir, 'empty'));
+
+  const damaged = runCli({ entry: 'skill/validators/check.mjs', cwd: dir, args: ['--root=empty'] });
+  assert.equal(damaged.status, 1, damaged.stderr);
+  assert.match(damaged.stderr, /SKILL SKILL\.md: file/);
+  const invalid = runCli({ entry: 'validator.mjs', cwd: dir, args: ['--unknown'] });
+  assert.equal(invalid.status, 2, invalid.stderr);
+  assert.match(invalid.stderr, /LAUNCH --unknown/);
+});
+
+test('inaccessible roots are launch errors for both --root and env', (t) => {
+  if (process.platform === 'win32' || process.getuid() === 0) {
+    return t.skip('requires POSIX directory permissions enforced for an unprivileged user');
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-inaccessible-'));
+  t.after(() => {
+    fs.chmodSync(dir, 0o700);
+    fs.rmdirSync(dir);
+  });
+  for (const mode of [0o000, 0o400, 0o100]) {
+    fs.chmodSync(dir, mode);
+    for (const options of [{ root: dir }, { env: { ARCHITECTURE_PATTERNS_ROOT: dir } }]) {
+      const result = runCli(options);
+      assert.equal(result.status, 2, result.stderr);
+      assert.match(result.stderr, /^LAUNCH .*корень недоступен/);
+    }
+  }
 });
 
 test('launch errors use exit 2', (t) => {
@@ -257,6 +291,14 @@ test('graph structure and prototype keys', (t) => {
   const emptySourcesResult = runCli({ root: emptySources });
   assert.equal(emptySourcesResult.status, 1);
   assert.match(emptySourcesResult.stderr, /GRAPH references\/graph\.json: delivery\.sources/);
+  assert.throws(() => consumerQuery(emptySources, 'delivery'), /empty sources delivery/);
+
+  const invalidTitle = withCopy(t, (dir) => {
+    const graph = loadGraph(dir);
+    graph.sources.outbox.title = {};
+    saveGraph(dir, graph);
+  });
+  assert.match(runCli({ root: invalidTitle }).stderr, /GRAPH references\/graph\.json: outbox\.title/);
 
   const absNote = withCopy(t, (dir) => {
     const graph = loadGraph(dir);
@@ -337,6 +379,13 @@ test('navigation and reachability', (t) => {
   assert.match(imageOnlyResult.stderr, /NAV references\/patterns\/webhook-inbox\.md/);
   assert.match(imageOnlyResult.stderr, /WEBHOOK references\/notes\/duplicate-integrations\.md/);
 
+  const dotted = withCopy(t, (dir) => {
+    write(path.join(dir, '..extra.md'), 'Extra');
+    fs.appendFileSync(path.join(dir, 'README.md'), '\n[extra](..extra.md)\n');
+  });
+  const dottedResult = runCli({ root: dotted });
+  assert.equal(dottedResult.status, 0, dottedResult.stderr);
+
   const anchors = withCopy(t, (dir) => {
     write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n[top](#architecture-patterns)\n`);
   });
@@ -366,7 +415,7 @@ test('webhook route damages are independent of the delivery path', (t) => {
     const url = webhookSourceUrl(dir);
     write(
       path.join(dir, 'references', 'patterns', 'webhook-inbox.md'),
-      `# Inbox\n\nText.\n\n## Ограничения\n\n## Источники\n\n- [Stripe](${url})\n`,
+      `# Inbox Limits\n\nText.\n\n## Ограничения\n\n## Источники\n\n- [Stripe](${url})\n`,
     );
   });
   const emptyConstraintResult = runCli({ root: emptyConstraint });
@@ -441,6 +490,20 @@ test('full-prepare consumer query works on real data and fails on damaged copies
   const relocated = consumerQuery(copy, 'delivery');
   assert.deepEqual(relocated.map((item) => item.id), real.map((item) => item.id));
 
+  const missingCard = withCopy(t);
+  fs.unlinkSync(path.join(missingCard, 'references', graph.topics.delivery.note));
+  assert.throws(() => consumerQuery(missingCard, 'delivery'), { code: 'ENOENT' });
+
+  const badSource = withCopy(t);
+  const damagedGraph = loadGraph(badSource);
+  const sourceId = damagedGraph.topics.delivery.sources[0];
+  damagedGraph.sources[sourceId].title = '';
+  saveGraph(badSource, damagedGraph);
+  assert.throws(() => consumerQuery(badSource, 'delivery'), /broken source/);
+  const badSourceResult = runCli({ root: badSource });
+  assert.equal(badSourceResult.status, 1);
+  assert.ok(badSourceResult.stderr.includes(`GRAPH references/graph.json: ${sourceId}.title`));
+
   const badNeighbor = withCopy(t, (dir) => {
     const graph = loadGraph(dir);
     graph.topics.delivery.related = ['missing-topic'];
@@ -467,7 +530,7 @@ test('missing mentioned SKILL file and unknown source fail', (t) => {
   });
   const missingResult = runCli({ root: missingSources });
   assert.equal(missingResult.status, 1);
-  assert.match(missingResult.stderr, /SKILL SKILL\.md: references\/primary-sources\.md/);
+  assert.equal(missingResult.stderr.match(/SKILL SKILL\.md: references\/primary-sources\.md/g)?.length, 1);
 
   const unknownSource = withCopy(t, (dir) => {
     const graph = loadGraph(dir);
