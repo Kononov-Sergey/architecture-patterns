@@ -1190,23 +1190,33 @@ test('unsafe fixture sources are rejected before read or copy', (t) => {
   assert.throws(() => consumerQuery(linked, 'delivery'), /unsafe note/);
   assert.equal(read(control), 'control-target\n');
 
-  const fifoRoot = withCopy(t);
-  const fifoPath = path.join(fifoRoot, 'references', 'notes', 'delivery.md');
-  fs.unlinkSync(fifoPath);
-  const mkfifo = spawnSync('mkfifo', [fifoPath], { encoding: 'utf8' });
-  assert.equal(mkfifo.status, 0, mkfifo.stderr);
-  const rejected = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--root', fifoRoot], {
-    encoding: 'utf8',
-    timeout: 3000,
-  });
-  assert.ifError(rejected.error);
-  assert.equal(rejected.status, 1);
-  assert.match(rejected.stderr, /special file rejected: references\/notes\/delivery\.md/);
-
   const escapedNote = withCopy(t, (dir) => {
     const graph = loadGraph(dir);
     graph.topics.delivery.note = '../README.md';
     saveGraph(dir, graph);
   });
   assert.throws(() => consumerQuery(escapedNote, 'delivery'), /note outside references\/notes|invalid note/);
+});
+
+test('consumer rejects a FIFO before reading a note', (t) => {
+  // A synchronous FIFO read blocks the event loop, so enforce the timeout in the parent.
+  if (process.env.AP_FIFO_FIXTURE) {
+    assert.throws(() => consumerQuery(process.env.AP_FIFO_FIXTURE, 'delivery'), /unsafe note/);
+    return;
+  }
+  const copy = withCopy(t);
+  const note = safeNotePath(copy, loadGraph(copy).topics.delivery.note);
+  fs.unlinkSync(note);
+  const fifo = spawnSync('mkfifo', [note], { encoding: 'utf8' });
+  assert.equal(fifo.status, 0, fifo.stderr);
+  assert.throws(() => copyPublicCorpus(t, copy), /special file rejected/);
+  const child = spawnSync(process.execPath, [
+    '--test-name-pattern=^consumer rejects a FIFO', fileURLToPath(import.meta.url), '--root', skillRoot,
+  ], {
+    env: { ...process.env, AP_FIFO_FIXTURE: copy },
+    encoding: 'utf8',
+    timeout: 3000,
+  });
+  assert.ifError(child.error);
+  assert.equal(child.status, 0, child.stdout + child.stderr);
 });
