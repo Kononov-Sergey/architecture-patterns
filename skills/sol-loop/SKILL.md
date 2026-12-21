@@ -50,7 +50,7 @@ the reviewer. No planning files are required for standalone review.
 
 ## 2. Select the reviewer
 
-Read the separately installed `preferred-models` skill. Check authorship,
+Read [preferred-models](../preferred-models/SKILL.md). Check authorship,
 risk and reversibility against the current diff before each round. Use
 the roster's single assigned reviewer and effort. Record provider, model id
 and effort per round. If unavailable, stop with review pending. Never switch

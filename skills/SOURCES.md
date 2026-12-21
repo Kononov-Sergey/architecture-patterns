@@ -2,6 +2,8 @@
 
 В каталогах сохранены адаптированные редакции. Ссылки указывают на публичные версии для сравнения. Местные правки могут отличаться от этих версий. При переносе сохраняйте лицензии вместе с каталогами.
 
+Владелец проекта переработал [backend-arch-brief](backend-arch-brief/SKILL.md), [full-prepare](full-prepare/SKILL.md) и [preferred-models](preferred-models/SKILL.md) под свой рабочий процесс. Первоначальные источники этих редакций не установлены.
+
 - [t3dotgg/tstack](https://github.com/t3dotgg/tstack/tree/b4260d887cf22bd26617cdf86847138577d46414) — babysit-pr, catch-up, file-pr, full-send, full-stop, leaving-pr-comments, sol-loop (MIT).
 - [mattpocock/skills](https://github.com/mattpocock/skills/tree/4bf7591fb2a5645c31b01f8035037f02d2631acb) — codebase-design, diagnosing-bugs, domain-modeling, improve-codebase-architecture, prototype, retro, teach, writing-for-agents, ww (MIT).
 - [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills/tree/6d9652ef3c1d10676d2bd61284e66c86cd3c6b41) — code-review-and-quality, incremental-implementation, interview-me, planning-and-task-breakdown, security-and-hardening, spec-driven-development, test-driven-development, using-agent-skills (MIT).

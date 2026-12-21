@@ -84,7 +84,7 @@ one appears.
    approved reuse decisions, existing results and remaining proof gaps in
    implementation briefs. Tell children which checks CI will handle.
    Resolve material deviations from the approved plan before implementing them.
-   Follow the separately installed `preferred-models` skill for role selection.
+   Follow [preferred-models](../preferred-models/SKILL.md) for role selection.
 2. **Plan verification.** Apply "Proof" below. Collect needed pre-push
    evidence and mark checks that await PR CI as pending. Review can start.
 3. **Get feedback.** Use the `sol-loop` skill to verify

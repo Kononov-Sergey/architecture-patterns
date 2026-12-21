@@ -151,7 +151,7 @@ These are the subtle errors that look like productivity but create problems:
 
 4. **When in doubt, start with a spec.** If the task is non-trivial and there's no spec, begin with `spec-driven-development`.
 
-5. **Model roster.** Follow the separately installed `preferred-models` skill for role selection and unavailable models. Let `full-prepare` classify depth before launching any children.
+5. **Model roster.** Follow [preferred-models](../preferred-models/SKILL.md) for role selection and unavailable models. Let `full-prepare` classify depth before launching any children.
 
 6. **Architecture patterns.** When choosing how to preserve an invariant (persistence, concurrency, delivery, HTTP retries, overload, distributed seams) — and inside `full-prepare` when the task hits those domains and the sibling skill is installed — follow `architecture-patterns`: match problem cards / `references/graph.json`, open only the relevant notes and pattern pages, then cite primary sources. `full-prepare` embeds the same ENGINEERING REFERENCES block for Astra and Neon when that gate fires.
 

@@ -213,7 +213,7 @@ Check the author's verification story:
 
 ## Multi-Model Review Pattern
 
-Use the separately installed `preferred-models` skill for planning, implementation
+Use [preferred-models](../preferred-models/SKILL.md) for planning, implementation
 and independent review. Follow [sol-loop](../sol-loop/SKILL.md) when running
 a review loop. If the assigned reviewer is unavailable, report the gap and
 leave the review pending.
