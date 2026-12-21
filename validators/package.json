@@ -1,0 +1,11 @@
+{
+  "name": "architecture-patterns-validators",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "dependencies": {
+    "markdown-it": "15.2.0"
+  }
+}
