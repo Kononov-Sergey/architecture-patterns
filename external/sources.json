@@ -1,0 +1,101 @@
+{
+  "obsidian-cli": {
+    "repository": "pablo-mano/Obsidian-CLI-skill",
+    "revision": "d7782314eadfa12483434fd0c28f8743fe24b060",
+    "files": {
+      "SKILL.md": {
+        "source": "SKILL.md",
+        "bytes": 13406,
+        "sha256": "365fc7b94c08bd8873ea7f8a35915c9376e7c90a8be576f7f47144eeb5b25ee2",
+        "resultSha256": "d7065a7257d70ddf81477a083da8d0f6512bd3f7b085585dd9ff43ac13c65a68"
+      },
+      "references/command-reference.md": {
+        "source": "references/command-reference.md",
+        "bytes": 21553,
+        "sha256": "504045fabaf1321d1ecaf35f54d89f958543fc14da92af2b392e6e201b5c4b43"
+      }
+    }
+  },
+  "openrouter-models": {
+    "repository": "OpenRouterTeam/skills",
+    "revision": "8df47ee76b2c3ff06ab8c7828d1d47a62e05872d",
+    "files": {
+      "README.md": {
+        "source": "README.md",
+        "bytes": 1385,
+        "sha256": "c154a6834e99de568a1a6bd3f73b58958e8af0291f931cb2eab9f1eaee923d73"
+      },
+      "SKILL.md": {
+        "source": "SKILL.md",
+        "bytes": 10529,
+        "sha256": "e3d0b75557c7d021326e17e7b8bbfb3dc410b0024e117bb0d531a8c024023ece"
+      },
+      "scripts/compare-models.ts": {
+        "source": "scripts/compare-models.ts",
+        "bytes": 3722,
+        "sha256": "23053f81d22d88fed6c45b9b0aa0185c6600ef36312a5025ee2e9fb8e7a1be01"
+      },
+      "scripts/get-endpoints.ts": {
+        "source": "scripts/get-endpoints.ts",
+        "bytes": 3391,
+        "sha256": "24c58e910601a6e37fc36e12f082c8c150fed75761b17391485c635f8ed1c8ac"
+      },
+      "scripts/lib.ts": {
+        "source": "scripts/lib.ts",
+        "bytes": 2381,
+        "sha256": "f424dc678ea39c5ad1bdaf47a599c63ca0442716d2c67ab97c376f17e0584a91"
+      },
+      "scripts/list-models.ts": {
+        "source": "scripts/list-models.ts",
+        "bytes": 1280,
+        "sha256": "488aa3bd2df6a3ddf7fbaf2f794fddf70244183696155ab55e479d8a88546431"
+      },
+      "scripts/package-lock.json": {
+        "source": "scripts/package-lock.json",
+        "bytes": 16400,
+        "sha256": "7bce2b48b2e2f50df4428fd3e13216d76677abb87adfd307660ee14ac3d3e7d1"
+      },
+      "scripts/package.json": {
+        "source": "scripts/package.json",
+        "bytes": 129,
+        "sha256": "b379c8a7aac89e4c243dcdaea713ed26c23cb40a1f996963018cac58541950d0"
+      },
+      "scripts/resolve-model.ts": {
+        "source": "scripts/resolve-model.ts",
+        "bytes": 5018,
+        "sha256": "0985dde4da0a42a6cf8989d5cd7be2b9953c3edf8d923885dc8e20f7636ee9a9"
+      },
+      "scripts/search-models.ts": {
+        "source": "scripts/search-models.ts",
+        "bytes": 1372,
+        "sha256": "cb57d0cecd0c309a22eba8128d8c057f4f74183a8fff2aac5db8eb5b2dfa6ea8"
+      }
+    }
+  },
+  "openrouter-typescript-sdk": {
+    "repository": "OpenRouterTeam/skills",
+    "revision": "8df47ee76b2c3ff06ab8c7828d1d47a62e05872d",
+    "files": {
+      "README.md": {
+        "source": "README.md",
+        "bytes": 1884,
+        "sha256": "af672a898f92841fe37d7ffadfc98fd666215db1c82cdb15da3631370719940b"
+      },
+      "metadata.json": {
+        "source": "metadata.json",
+        "bytes": 1066,
+        "sha256": "1e9ac78055a9cddd38a2329c441718b726704e2dd18eb2b92df04ef8170adaf8"
+      },
+      "references/full-reference.md": {
+        "source": "SKILL.md",
+        "bytes": 31278,
+        "sha256": "a37f891099855312ad941fc722ad2ccdf515c0bf4fdf773cd8b13a520f68b1d7"
+      },
+      "SKILL.md": {
+        "local": "sdk-guide.md",
+        "bytes": 2438,
+        "sha256": "8c0ffb814404eaa060169f46bbb332ed2182fa0b90e0e6bd628904530256915a"
+      }
+    }
+  }
+}

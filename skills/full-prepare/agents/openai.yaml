@@ -1,0 +1,4 @@
+interface:
+  display_name: "Full Prepare"
+  short_description: "Gather facts and an agreed plan with a TODO"
+  default_prompt: "Use $full-prepare. The task is above. Do not implement it."
