@@ -49,6 +49,7 @@ function locate(tree) {
 }
 
 function liveRoot(tree, client, base) {
+  assert.ok(base, 'unknown base');
   const target = fs.realpathSync(client);
   const roots = expectedRoots(tree);
   const match = roots.find(root => fs.realpathSync(root) === target);
@@ -214,6 +215,7 @@ function fixture(t, layout = '', bind) {
     assert.equal(fs.realpathSync(root), root, 'canonical target changed');
   }
 
+  const originalRoots = expectedRoots(tree);
   let saved;
   function stage() {
     checkTarget(old);
@@ -234,6 +236,8 @@ function fixture(t, layout = '', bind) {
     assert.deepEqual(query(to), before);
     checkTarget(to);
     binding(text, from);
+    assert.deepEqual(expectedRoots(tree), originalRoots, 'layout changed');
+    assert.equal(liveRoot(tree, old, base), old);
     fs.symlinkSync(replacement, node + '.tmp');
     fs.renameSync(node + '.tmp', node);
   }
@@ -401,7 +405,11 @@ test('compatible dual layout is accepted and divergent copies stay in place', t 
   fs.unlinkSync(path.join(tree, nested, 'assets/local'));
   fs.symlinkSync('icon.svg', path.join(tree, 'assets/icon-alias.svg'));
   assert.throws(() => locate(tree), /divergent layouts/);
-  assert.ok(read(path.join(tree, 'README.md')).length);
+  const alias = path.join(tree, nested, 'assets/icon-alias.svg');
+  fs.symlinkSync('./icon.svg', alias);
+  assert.equal(read(alias), read(path.join(tree, 'assets/icon-alias.svg')));
+  assert.throws(() => locate(tree), /divergent layouts/);
+  fs.unlinkSync(alias);
   assert.equal(stat(path.join(dir, 'independent')), undefined);
   assert.deepEqual(snapshot(path.join(tree, nested)), before[1]);
 });
@@ -421,6 +429,22 @@ test('live dual transfer follows the client target and keeps the other copy', t 
   f.rollback();
   assert.equal(read(path.join(f.client, card)).includes(marker), true);
   assert.equal(read(path.join(nestedCopy, card)).includes(marker), false);
+});
+
+test('unknown base cannot select even a single live root', t => {
+  const f = fixture(t);
+  assert.throws(() => liveRoot(f.tree, f.client, undefined), /unknown base/);
+  assert.equal(stat(f.next), undefined);
+  assert.ok(read(path.join(f.client, card)).includes(marker));
+});
+
+test('late sibling edits prevent switching without changing either copy', t => {
+  const f = fixture(t, 'dual');
+  f.stage();
+  fs.appendFileSync(path.join(f.tree, card), 'late edit');
+  const before = [fs.readlinkSync(f.node), snapshot(f.tree), snapshot(f.old)];
+  assert.throws(f.activate, /unresolved sibling edits/);
+  assert.deepEqual([fs.readlinkSync(f.node), snapshot(f.tree), snapshot(f.old)], before);
 });
 
 test('unresolved edits in the other layout stop staging', t => {
