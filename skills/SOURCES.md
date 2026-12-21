@@ -18,3 +18,7 @@
 Для ww исходная команда называется wait-what. Для vitest указаны отдельно источник генерации и исходный проект. Памятки в references/shared взяты из указанной версии addyosmani/agent-skills.
 
 Telegram Bot Builder — [VibeShip](https://github.com/vibeforge1111/vibeship-spawner-skills/tree/70b2e1062fc6a38fce854226c27097a87732cb5f/maker/telegram-bot-builder) (Apache-2.0), [вариант Markdown](https://github.com/sickn33/antigravity-awesome-skills/blob/5eb7697aef4fbe2aa493edfe80596cec7e814b5c/plugins/agentic-awesome-skills/skills/telegram-bot-builder/SKILL.md) (MIT с указанием исходной Apache-2.0).
+
+## Внешние скиллы
+
+[Подготовка Obsidian CLI и двух скиллов OpenRouter](../external/README.md) из закреплённых источников с проверкой SHA-256.
