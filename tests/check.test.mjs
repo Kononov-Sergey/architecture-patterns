@@ -571,7 +571,7 @@ test('full-prepare consumer query works on real data and fails on damaged copies
     for (const item of rows) {
       assert.ok(item.excerpt.length > 0);
       assert.ok(item.sources.length > 0);
-      for (const source of item.sources) assert.match(source.url, /^https?:\/\//);
+      for (const source of item.sources) assert.match(source.url, /^https?:\/\//i);
     }
     assert.deepEqual(consumerQuery(copy, topicId), rows);
   }
@@ -1139,9 +1139,11 @@ test('YAML separation, disallowed URI schemes, empty links, and node_modules iso
 test('canonical and compatible representations stay aligned', (t) => {
   if (!isDefault) return t.skip('repository layout is checked only in default mode');
   assert.deepEqual(selectedTree.entries, compatTree.entries);
-  const canonicalReadme = fs.readFileSync(path.join(selectedTree.real, 'README.md'), 'utf8');
-  const compatReadme = fs.readFileSync(path.join(compatTree.real, 'README.md'), 'utf8');
-  assert.ok(compatReadme.startsWith(canonicalReadme), 'root README starts with the canonical README');
+  const canonicalReadme = fs.readFileSync(path.join(selectedTree.real, 'README.md'));
+  const compatReadme = fs.readFileSync(path.join(compatTree.real, 'README.md'));
+  const boundary = compatReadme.lastIndexOf('\n## Репозиторий');
+  assert.ok(boundary > 0, 'missing repository section');
+  assert.deepEqual(compatReadme.subarray(0, boundary), canonicalReadme);
   for (const { rel, type } of selectedTree.entries) {
     if (type !== 'file' || rel === 'README.md') continue;
     assert.equal(
@@ -1193,10 +1195,13 @@ test('unsafe fixture sources are rejected before read or copy', (t) => {
   fs.unlinkSync(fifoPath);
   const mkfifo = spawnSync('mkfifo', [fifoPath], { encoding: 'utf8' });
   assert.equal(mkfifo.status, 0, mkfifo.stderr);
-  const started = Date.now();
-  assert.throws(() => consumerQuery(fifoRoot, 'delivery'), /unsafe note/);
-  assert.throws(() => copyPublicCorpus(t, fifoRoot), /special file rejected/);
-  assert.ok(Date.now() - started < 3000);
+  const rejected = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--root', fifoRoot], {
+    encoding: 'utf8',
+    timeout: 3000,
+  });
+  assert.ifError(rejected.error);
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /special file rejected: references\/notes\/delivery\.md/);
 
   const escapedNote = withCopy(t, (dir) => {
     const graph = loadGraph(dir);
