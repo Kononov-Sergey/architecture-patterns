@@ -18,7 +18,7 @@ const markdownParser = new MarkdownIt('commonmark');
 markdownParser.validateLink = () => true;
 
 export function defaultSkillRoot() {
-  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', SKILL_NAME);
 }
 
 function isPlainObject(value) {
