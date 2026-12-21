@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { extractLinks } from '../validators/check.mjs';
+import { parseMarkdown } from '../validators/check.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = path.join(repoRoot, 'validators', 'check.mjs');
@@ -24,7 +24,11 @@ function copyPublicCorpus(sourceRoot = defaultSkillRoot) {
 
 function runCli({ args = [], cwd = repoRoot, env = {}, root } = {}) {
   const childEnv = { ...process.env, ...env };
-  if (!Object.hasOwn(env, 'ARCHITECTURE_PATTERNS_ROOT') && root === undefined && args.every((arg) => arg !== '--root' && !String(arg).startsWith('--root='))) {
+  if (
+    !Object.hasOwn(env, 'ARCHITECTURE_PATTERNS_ROOT') &&
+    root === undefined &&
+    args.every((arg) => arg !== '--root' && !String(arg).startsWith('--root='))
+  ) {
     delete childEnv.ARCHITECTURE_PATTERNS_ROOT;
   }
   const finalArgs = [cliPath, ...args];
@@ -57,6 +61,10 @@ function loadGraph(root) {
 
 function saveGraph(root, graph) {
   write(path.join(root, 'references', 'graph.json'), `${JSON.stringify(graph, null, 2)}\n`);
+}
+
+function webhookSourceUrl(root) {
+  return loadGraph(root).sources['webhook-inbox'].url;
 }
 
 function meaningfulExcerpt(markdown) {
@@ -99,6 +107,16 @@ function canonical(dir) {
   return fs.realpathSync(dir);
 }
 
+function withoutLiveInboxLink(noteText) {
+  return noteText.replace('[Приём вебхуков через inbox](../patterns/webhook-inbox.md)', 'приём вебхуков через inbox');
+}
+
+function inboxLinks(markdown) {
+  return parseMarkdown(markdown).links.filter(
+    (link) => link.kind === 'link' && link.dest === '../patterns/webhook-inbox.md',
+  );
+}
+
 test('real corpus and relocated copy pass', (t) => {
   const real = runCli();
   assert.equal(real.status, 0, real.stderr);
@@ -112,7 +130,7 @@ test('real corpus and relocated copy pass', (t) => {
   });
   const viaEnv = runCli({ env: { ARCHITECTURE_PATTERNS_ROOT: damaged }, cwd: os.tmpdir() });
   assert.equal(viaEnv.status, 1, viaEnv.stderr);
-  assert.match(viaEnv.stderr, /name/);
+  assert.match(viaEnv.stderr, /SKILL SKILL\.md: name/);
 });
 
 test('default root ignores cwd and bad env loses to --root', (t) => {
@@ -145,13 +163,16 @@ test('launch errors use exit 2', (t) => {
 
   const empty = runCli({ args: ['--root', ''] });
   assert.equal(empty.status, 2);
+  assert.match(empty.stderr, /LAUNCH/);
 
   const fileRoot = withCopy(t);
   const asFile = runCli({ root: path.join(fileRoot, 'SKILL.md') });
   assert.equal(asFile.status, 2);
+  assert.match(asFile.stderr, /LAUNCH/);
 
   const emptyEnv = runCli({ env: { ARCHITECTURE_PATTERNS_ROOT: '' } });
   assert.equal(emptyEnv.status, 2);
+  assert.match(emptyEnv.stderr, /LAUNCH/);
 
   const unknown = runCli({ args: ['--json'] });
   assert.equal(unknown.status, 2);
@@ -159,6 +180,7 @@ test('launch errors use exit 2', (t) => {
 
   const missingValue = runCli({ args: ['--root'] });
   assert.equal(missingValue.status, 2);
+  assert.match(missingValue.stderr, /LAUNCH --root/);
 });
 
 test('empty existing directory is a catalog error', (t) => {
@@ -175,24 +197,30 @@ test('SKILL contract failures and wording flexibility', (t) => {
   });
   const nameResult = runCli({ root: badName });
   assert.equal(nameResult.status, 1);
-  assert.match(nameResult.stderr, /name/);
+  assert.match(nameResult.stderr, /SKILL SKILL\.md: name/);
 
   const emptyDesc = withCopy(t, (dir) => {
     write(path.join(dir, 'SKILL.md'), read(path.join(dir, 'SKILL.md')).replace(/^description:.*$/m, 'description: ""'));
   });
-  assert.equal(runCli({ root: emptyDesc }).status, 1);
+  const emptyDescResult = runCli({ root: emptyDesc });
+  assert.equal(emptyDescResult.status, 1);
+  assert.match(emptyDescResult.stderr, /SKILL SKILL\.md: description/);
 
   const hidden = withCopy(t, (dir) => {
-    const skill = read(path.join(dir, 'SKILL.md'));
-    write(path.join(dir, 'SKILL.md'), skill.replaceAll('references/graph.json', 'references/graph.json'.replace('graph', 'hidden')));
-    write(path.join(dir, 'SKILL.md'), `---\nname: architecture-patterns\ndescription: kept\n---\n\n\`\`\`\nREADME.md references/graph.json references/primary-sources.md\n\`\`\`\n`);
+    write(
+      path.join(dir, 'SKILL.md'),
+      `---\nname: architecture-patterns\ndescription: kept\n---\n\n\`\`\`\nREADME.md references/graph.json references/primary-sources.md\n\`\`\`\n`,
+    );
   });
   const hiddenResult = runCli({ root: hidden });
   assert.equal(hiddenResult.status, 1);
   assert.match(hiddenResult.stderr, /README\.md|graph\.json|primary-sources/);
 
   const flexible = withCopy(t, (dir) => {
-    write(path.join(dir, 'SKILL.md'), `---\r\nname: architecture-patterns\r\ndescription: "Reworded skill"\r\n---\r\n\r\nSee \`README.md\`, [graph](references/graph.json) and references/primary-sources.md.\r\n`);
+    write(
+      path.join(dir, 'SKILL.md'),
+      `---\r\nname: architecture-patterns\r\ndescription: "Reworded skill"\r\n---\r\n\r\nSee \`README.md\`, [graph](references/graph.json) and references/primary-sources.md.\r\n`,
+    );
   });
   const flexibleResult = runCli({ root: flexible });
   assert.equal(flexibleResult.status, 0, flexibleResult.stderr);
@@ -202,7 +230,7 @@ test('graph structure and prototype keys', (t) => {
   const broken = withCopy(t, (dir) => write(path.join(dir, 'references', 'graph.json'), '{'));
   const brokenResult = runCli({ root: broken });
   assert.equal(brokenResult.status, 1);
-  assert.match(brokenResult.stderr, /JSON|json/);
+  assert.match(brokenResult.stderr, /GRAPH references\/graph\.json: json/);
   assert.doesNotMatch(brokenResult.stderr, /SyntaxError|at /);
 
   const proto = withCopy(t, (dir) => {
@@ -212,19 +240,23 @@ test('graph structure and prototype keys', (t) => {
   });
   const protoResult = runCli({ root: proto });
   assert.equal(protoResult.status, 1);
-  assert.match(protoResult.stderr, /toString/);
+  assert.match(protoResult.stderr, /GRAPH references\/graph\.json: toString/);
 
   const headingOnly = withCopy(t, (dir) => {
     write(path.join(dir, 'references', 'notes', 'delivery.md'), '# Only heading\n');
   });
-  assert.equal(runCli({ root: headingOnly }).status, 1);
+  const headingResult = runCli({ root: headingOnly });
+  assert.equal(headingResult.status, 1);
+  assert.match(headingResult.stderr, /GRAPH references\/notes\/delivery\.md: delivery/);
 
   const emptySources = withCopy(t, (dir) => {
     const graph = loadGraph(dir);
     graph.topics.delivery.sources = [];
     saveGraph(dir, graph);
   });
-  assert.equal(runCli({ root: emptySources }).status, 1);
+  const emptySourcesResult = runCli({ root: emptySources });
+  assert.equal(emptySourcesResult.status, 1);
+  assert.match(emptySourcesResult.stderr, /GRAPH references\/graph\.json: delivery\.sources/);
 
   const absNote = withCopy(t, (dir) => {
     const graph = loadGraph(dir);
@@ -233,7 +265,7 @@ test('graph structure and prototype keys', (t) => {
   });
   const absResult = runCli({ root: absNote });
   assert.equal(absResult.status, 1);
-  assert.match(absResult.stderr, /note/);
+  assert.match(absResult.stderr, /GRAPH references\/graph\.json: delivery\.note/);
 });
 
 test('removing delivery to http keeps a valid catalog', (t) => {
@@ -254,13 +286,17 @@ test('navigation and reachability', (t) => {
   const brokenLink = withCopy(t, (dir) => {
     write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n[missing](references/notes/no-such.md)\n`);
   });
-  assert.equal(runCli({ root: brokenLink }).status, 1);
+  const brokenLinkResult = runCli({ root: brokenLink });
+  assert.equal(brokenLinkResult.status, 1);
+  assert.match(brokenLinkResult.stderr, /LINK README\.md: references\/notes\/no-such\.md/);
 
   const absLink = withCopy(t, (dir) => {
     const abs = path.join(dir, 'references', 'notes', 'delivery.md');
     write(path.join(dir, 'README.md'), read(path.join(dir, 'README.md')).replace('references/notes/delivery.md', abs));
   });
-  assert.equal(runCli({ root: absLink }).status, 1);
+  const absLinkResult = runCli({ root: absLink });
+  assert.equal(absLinkResult.status, 1);
+  assert.match(absLinkResult.stderr, /LINK README\.md:.*абсолютный локальный путь/);
 
   const escaped = withCopy(t, (dir) => {
     const outside = path.join(os.tmpdir(), `outside-skill-${process.pid}.md`);
@@ -269,19 +305,26 @@ test('navigation and reachability', (t) => {
     fs.symlinkSync(outside, path.join(dir, 'references', 'notes', 'escape.md'));
     write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n[escape](references/notes/escape.md)\n`);
   });
-  assert.equal(runCli({ root: escaped }).status, 1);
+  const escapedResult = runCli({ root: escaped });
+  assert.equal(escapedResult.status, 1);
+  assert.match(escapedResult.stderr, /LINK README\.md: references\/notes\/escape\.md.*симлинк выходит за корень/);
 
   const uncovered = withCopy(t, (dir) => {
-    write(path.join(dir, 'README.md'), read(path.join(dir, 'README.md')).replace('[Повтор POST или вебхука](references/notes/duplicate-integrations.md)', 'Повтор POST или вебхука'));
+    write(
+      path.join(dir, 'README.md'),
+      read(path.join(dir, 'README.md')).replace('[Повтор POST или вебхука](references/notes/duplicate-integrations.md)', 'Повтор POST или вебхука'),
+    );
   });
-  assert.equal(runCli({ root: uncovered }).status, 1);
+  const uncoveredResult = runCli({ root: uncovered });
+  assert.equal(uncoveredResult.status, 1);
+  assert.match(uncoveredResult.stderr, /NAV references\/notes\/duplicate-integrations\.md/);
 
   const orphan = withCopy(t, (dir) => {
     write(path.join(dir, 'references', 'patterns', 'orphan-pattern.md'), '# Orphan\n\nText.\n\n[Example](https://example.com/pattern)\n');
   });
   const orphanResult = runCli({ root: orphan });
   assert.equal(orphanResult.status, 1);
-  assert.match(orphanResult.stderr, /orphan-pattern/);
+  assert.match(orphanResult.stderr, /NAV references\/patterns\/orphan-pattern\.md/);
 
   const imageOnly = withCopy(t, (dir) => {
     const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
@@ -289,40 +332,59 @@ test('navigation and reachability', (t) => {
     const delivery = path.join(dir, 'references', 'notes', 'delivery.md');
     write(delivery, read(delivery).replace('[приём вебхуков через inbox](../patterns/webhook-inbox.md)', 'inbox'));
   });
-  assert.equal(runCli({ root: imageOnly }).status, 1);
+  const imageOnlyResult = runCli({ root: imageOnly });
+  assert.equal(imageOnlyResult.status, 1);
+  assert.match(imageOnlyResult.stderr, /NAV references\/patterns\/webhook-inbox\.md/);
+  assert.match(imageOnlyResult.stderr, /WEBHOOK references\/notes\/duplicate-integrations\.md/);
 
   const anchors = withCopy(t, (dir) => {
     write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n[top](#architecture-patterns)\n`);
   });
-  assert.equal(runCli({ root: anchors }).status, 0, runCli({ root: anchors }).stderr);
+  const anchorsResult = runCli({ root: anchors });
+  assert.equal(anchorsResult.status, 0, anchorsResult.stderr);
 
   const coded = withCopy(t, (dir) => {
     write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n\`\`\`md\n[broken](does-not-exist.md)\n\`\`\`\n`);
   });
-  assert.equal(runCli({ root: coded }).status, 0, runCli({ root: coded }).stderr);
+  const codedResult = runCli({ root: coded });
+  assert.equal(codedResult.status, 0, codedResult.stderr);
 });
 
 test('webhook route damages are independent of the delivery path', (t) => {
   const unlinked = withCopy(t, (dir) => {
     const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
     const before = read(note);
-    write(note, before.replace('[Приём вебхуков через inbox](../patterns/webhook-inbox.md)', 'приём вебхуков через inbox'));
+    write(note, withoutLiveInboxLink(before));
     assert.notEqual(read(note), before);
     assert.match(read(path.join(dir, 'references', 'notes', 'delivery.md')), /webhook-inbox\.md/);
   });
   const unlinkedResult = runCli({ root: unlinked });
   assert.equal(unlinkedResult.status, 1);
-  assert.match(unlinkedResult.stderr, /WEBHOOK|inbox|webhook-inbox/);
+  assert.match(unlinkedResult.stderr, /WEBHOOK references\/notes\/duplicate-integrations\.md: webhook-inbox\.md/);
 
   const emptyConstraint = withCopy(t, (dir) => {
-    write(path.join(dir, 'references', 'patterns', 'webhook-inbox.md'), `# Inbox\n\nText.\n\n## Ограничения\n\n## Источники\n\n- [Stripe](https://docs.stripe.com/webhooks#handle-duplicate-events)\n`);
+    const url = webhookSourceUrl(dir);
+    write(
+      path.join(dir, 'references', 'patterns', 'webhook-inbox.md'),
+      `# Inbox\n\nText.\n\n## Ограничения\n\n## Источники\n\n- [Stripe](${url})\n`,
+    );
   });
-  assert.equal(runCli({ root: emptyConstraint }).status, 1);
+  const emptyConstraintResult = runCli({ root: emptyConstraint });
+  assert.equal(emptyConstraintResult.status, 1);
+  assert.match(emptyConstraintResult.stderr, /WEBHOOK references\/patterns\/webhook-inbox\.md: constraint/);
+  assert.doesNotMatch(emptyConstraintResult.stderr, /первоисточник/);
 
   const fencedConstraint = withCopy(t, (dir) => {
-    write(path.join(dir, 'references', 'patterns', 'webhook-inbox.md'), `# Inbox\n\nText.\n\n\`\`\`\n## Ограничения\n\nHidden.\n\`\`\`\n\n## Источники\n\n- [Stripe](https://docs.stripe.com/webhooks#handle-duplicate-events)\n`);
+    const url = webhookSourceUrl(dir);
+    write(
+      path.join(dir, 'references', 'patterns', 'webhook-inbox.md'),
+      `# Inbox\n\nText.\n\n\`\`\`\n## Ограничения\n\nHidden.\n\`\`\`\n\n## Источники\n\n- [Stripe](${url})\n`,
+    );
   });
-  assert.equal(runCli({ root: fencedConstraint }).status, 1);
+  const fencedConstraintResult = runCli({ root: fencedConstraint });
+  assert.equal(fencedConstraintResult.status, 1);
+  assert.match(fencedConstraintResult.stderr, /WEBHOOK references\/patterns\/webhook-inbox\.md: constraint/);
+  assert.doesNotMatch(fencedConstraintResult.stderr, /первоисточник/);
 
   const fragment = withCopy(t, (dir) => {
     const graph = loadGraph(dir);
@@ -330,15 +392,36 @@ test('webhook route damages are independent of the delivery path', (t) => {
     graph.sources['webhook-inbox'].url = url.includes('#') ? url.slice(0, url.indexOf('#')) : `${url}#mismatch`;
     saveGraph(dir, graph);
   });
-  assert.equal(runCli({ root: fragment }).status, 1);
+  const fragmentResult = runCli({ root: fragment });
+  assert.equal(fragmentResult.status, 1);
+  assert.match(fragmentResult.stderr, /WEBHOOK references\/patterns\/webhook-inbox\.md: webhook-inbox/);
+  assert.doesNotMatch(fragmentResult.stderr, /constraint/);
+
+  const onlyFragmentInPattern = withCopy(t, (dir) => {
+    const file = path.join(dir, 'references', 'patterns', 'webhook-inbox.md');
+    const url = webhookSourceUrl(dir);
+    const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const before = read(file);
+    const updated = before.replace(new RegExp(`\\(${escaped}\\)`, 'g'), `(${url}#handle-duplicate-events)`);
+    assert.notEqual(updated, before);
+    write(file, updated);
+  });
+  const onlyFragmentResult = runCli({ root: onlyFragmentInPattern });
+  assert.equal(onlyFragmentResult.status, 1);
+  assert.match(onlyFragmentResult.stderr, /WEBHOOK references\/patterns\/webhook-inbox\.md: webhook-inbox/);
+  assert.doesNotMatch(onlyFragmentResult.stderr, /constraint|NAV/);
 
   const reworded = withCopy(t, (dir) => {
     const file = path.join(dir, 'references', 'patterns', 'webhook-inbox.md');
     const before = read(file);
-    write(file, before.replace('## Ограничения', '## Caveats and limits').replace('Поставщик может прислать семантический дубль', 'Vendor may send a semantic duplicate'));
+    write(
+      file,
+      before.replace('## Ограничения', '## Caveats and limits').replace('Поставщик может прислать семантический дубль', 'Vendor may send a semantic duplicate'),
+    );
     assert.notEqual(read(file), before);
   });
-  assert.equal(runCli({ root: reworded }).status, 0, runCli({ root: reworded }).stderr);
+  const rewordedResult = runCli({ root: reworded });
+  assert.equal(rewordedResult.status, 0, rewordedResult.stderr);
 });
 
 test('full-prepare consumer query works on real data and fails on damaged copies', (t) => {
@@ -363,13 +446,17 @@ test('full-prepare consumer query works on real data and fails on damaged copies
     graph.topics.delivery.related = ['missing-topic'];
     saveGraph(dir, graph);
   });
-  assert.equal(runCli({ root: badNeighbor }).status, 1);
+  const badNeighborResult = runCli({ root: badNeighbor });
+  assert.equal(badNeighborResult.status, 1);
+  assert.match(badNeighborResult.stderr, /missing-topic/);
   assert.throws(() => consumerQuery(badNeighbor, 'delivery'));
 
   const emptyExcerpt = withCopy(t, (dir) => {
     write(path.join(dir, 'references', 'notes', 'http.md'), '# HTTP\n');
   });
-  assert.equal(runCli({ root: emptyExcerpt }).status, 1);
+  const emptyExcerptResult = runCli({ root: emptyExcerpt });
+  assert.equal(emptyExcerptResult.status, 1);
+  assert.match(emptyExcerptResult.stderr, /GRAPH references\/notes\/http\.md: http/);
   assert.throws(() => consumerQuery(emptyExcerpt, 'delivery'));
 });
 
@@ -380,7 +467,7 @@ test('missing mentioned SKILL file and unknown source fail', (t) => {
   });
   const missingResult = runCli({ root: missingSources });
   assert.equal(missingResult.status, 1);
-  assert.match(missingResult.stderr, /primary-sources/);
+  assert.match(missingResult.stderr, /SKILL SKILL\.md: references\/primary-sources\.md/);
 
   const unknownSource = withCopy(t, (dir) => {
     const graph = loadGraph(dir);
@@ -389,18 +476,21 @@ test('missing mentioned SKILL file and unknown source fail', (t) => {
   });
   const sourceResult = runCli({ root: unknownSource });
   assert.equal(sourceResult.status, 1);
-  assert.match(sourceResult.stderr, /no-such-source/);
+  assert.match(sourceResult.stderr, /GRAPH references\/graph\.json: no-such-source/);
   assert.throws(() => consumerQuery(unknownSource, 'delivery'), /unresolved source no-such-source/);
 
   const imageSource = withCopy(t, (dir) => {
     const file = path.join(dir, 'references', 'patterns', 'webhook-inbox.md');
-    const url = loadGraph(dir).sources['webhook-inbox'].url;
+    const url = webhookSourceUrl(dir);
     const before = read(file);
     const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     write(file, before.replace(new RegExp(`\\[([^\\]]+)\\]\\(${escaped}\\)`, 'g'), `![$1](${url})`));
     assert.notEqual(read(file), before);
   });
-  assert.equal(runCli({ root: imageSource }).status, 1);
+  const imageSourceResult = runCli({ root: imageSource });
+  assert.equal(imageSourceResult.status, 1);
+  assert.match(imageSourceResult.stderr, /WEBHOOK references\/patterns\/webhook-inbox\.md: webhook-inbox/);
+  assert.doesNotMatch(imageSourceResult.stderr, /constraint|NAV/);
 });
 
 test('wording, counts and a newly linked pattern stay valid', (t) => {
@@ -442,17 +532,21 @@ test('review regressions: fifo, comments, shortcuts, nested patterns, urls, yaml
   });
   const commentedResult = runCli({ root: commented });
   assert.equal(commentedResult.status, 1);
-  assert.match(commentedResult.stderr, /WEBHOOK|constraint|огранич/i);
+  assert.match(commentedResult.stderr, /WEBHOOK references\/patterns\/webhook-inbox\.md: constraint/);
+  assert.doesNotMatch(commentedResult.stderr, /первоисточник/);
 
   const shortcut = withCopy(t, (dir) => {
     write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n[missing file]\n\n[missing file]: does-not-exist.md\n`);
   });
-  assert.equal(runCli({ root: shortcut }).status, 1);
+  const shortcutResult = runCli({ root: shortcut });
+  assert.equal(shortcutResult.status, 1);
+  assert.match(shortcutResult.stderr, /LINK README\.md: does-not-exist\.md/);
 
   const escaped = withCopy(t, (dir) => {
     write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n\\[example](does-not-exist.md)\n`);
   });
-  assert.equal(runCli({ root: escaped }).status, 0, runCli({ root: escaped }).stderr);
+  const escapedResult = runCli({ root: escaped });
+  assert.equal(escapedResult.status, 0, escapedResult.stderr);
 
   const nested = withCopy(t, (dir) => {
     fs.mkdirSync(path.join(dir, 'references', 'patterns', 'sub'));
@@ -462,37 +556,49 @@ test('review regressions: fifo, comments, shortcuts, nested patterns, urls, yaml
   });
   const nestedResult = runCli({ root: nested });
   assert.equal(nestedResult.status, 1);
-  assert.match(nestedResult.stderr, /nested/);
+  assert.match(nestedResult.stderr, /NAV references\/patterns\/sub\/nested\.md/);
 
   const noslash = withCopy(t, (dir) => {
     const file = path.join(dir, 'references', 'patterns', 'transactional-outbox.md');
     write(file, read(file).replace('https://microservices.io/patterns/data/transactional-outbox.html', 'https:microservices.io/patterns/data/transactional-outbox.html'));
   });
-  assert.equal(runCli({ root: noslash }).status, 1);
+  const noslashResult = runCli({ root: noslash });
+  assert.equal(noslashResult.status, 1);
+  assert.match(noslashResult.stderr, /URL references\/patterns\/transactional-outbox\.md/);
 
   const badYaml = withCopy(t, (dir) => {
     write(path.join(dir, 'SKILL.md'), read(path.join(dir, 'SKILL.md')).replace(/^description:.*$/m, 'description: ['));
   });
   const yamlResult = runCli({ root: badYaml });
   assert.equal(yamlResult.status, 1);
-  assert.match(yamlResult.stderr, /description|frontmatter|SKILL/);
+  assert.match(yamlResult.stderr, /SKILL SKILL\.md: frontmatter/);
 
   const quoted = withCopy(t, (dir) => {
     write(path.join(dir, 'SKILL.md'), read(path.join(dir, 'SKILL.md')).replace(/^description:.*$/m, 'description: "[Guide] Architecture patterns"'));
   });
-  assert.equal(runCli({ root: quoted }).status, 0, runCli({ root: quoted }).stderr);
+  const quotedResult = runCli({ root: quoted });
+  assert.equal(quotedResult.status, 0, quotedResult.stderr);
 
   const unusedDef = withCopy(t, (dir) => {
     const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
-    write(note, `${read(note).replace('[Приём вебхуков через inbox](../patterns/webhook-inbox.md)', 'приём вебхуков через inbox')}\n[inbox]: ../patterns/webhook-inbox.md\n`);
+    write(note, `${withoutLiveInboxLink(read(note))}\n[inbox]: ../patterns/webhook-inbox.md\n`);
   });
-  assert.equal(runCli({ root: unusedDef }).status, 1);
+  const unusedDefResult = runCli({ root: unusedDef });
+  assert.equal(unusedDefResult.status, 1);
+  assert.match(unusedDefResult.stderr, /WEBHOOK references\/notes\/duplicate-integrations\.md: webhook-inbox\.md/);
+  assert.doesNotMatch(unusedDefResult.stderr, /LINK/);
 
   const titledDef = withCopy(t, (dir) => {
     const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
-    write(note, `${read(note).replace('[Приём вебхуков через inbox](../patterns/webhook-inbox.md)', 'приём вебхуков через inbox')}\n[inbox]: ../patterns/other.md\n  "see [Приём вебхуков через inbox](../patterns/webhook-inbox.md)"\n`);
+    write(
+      note,
+      `${withoutLiveInboxLink(read(note))}\n[inbox]: ../patterns/transactional-outbox.md\n  "see [Приём вебхуков через inbox](../patterns/webhook-inbox.md)"\n`,
+    );
   });
-  assert.equal(runCli({ root: titledDef }).status, 1);
+  const titledDefResult = runCli({ root: titledDef });
+  assert.equal(titledDefResult.status, 1);
+  assert.match(titledDefResult.stderr, /WEBHOOK references\/notes\/duplicate-integrations\.md: webhook-inbox\.md/);
+  assert.doesNotMatch(titledDefResult.stderr, /LINK/);
 
   const continuedTitles = [
     {
@@ -505,30 +611,32 @@ test('review regressions: fifo, comments, shortcuts, nested patterns, urls, yaml
     },
   ];
   for (const variant of continuedTitles) {
-    const leaked = extractLinks(variant.markdown).filter((link) => link.kind === 'link' && link.dest === '../patterns/webhook-inbox.md');
-    assert.equal(leaked.length, 0, variant.name);
+    assert.equal(inboxLinks(variant.markdown).length, 0, variant.name);
     const damaged = withCopy(t, (dir) => {
       const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
-      write(note, `${read(note).replace('[Приём вебхуков через inbox](../patterns/webhook-inbox.md)', 'приём вебхуков через inbox')}\n${variant.markdown}`);
+      write(note, `${withoutLiveInboxLink(read(note))}\n${variant.markdown}`);
     });
     const damagedResult = runCli({ root: damaged });
     assert.equal(damagedResult.status, 1, variant.name);
     assert.match(damagedResult.stderr, /WEBHOOK/, variant.name);
+    assert.doesNotMatch(damagedResult.stderr, /LINK/, variant.name);
   }
 
   const realBesideUnused = '[Приём вебхуков через inbox](../patterns/webhook-inbox.md)\n\n[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n';
-  const kept = extractLinks(realBesideUnused).filter((link) => link.kind === 'link' && link.dest === '../patterns/webhook-inbox.md');
-  assert.equal(kept.length, 1);
+  assert.equal(inboxLinks(realBesideUnused).length, 1);
   const realLinks = withCopy(t, (dir) => {
     const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
     write(note, `${read(note)}\n\n[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n`);
   });
-  assert.equal(runCli({ root: realLinks }).status, 0, runCli({ root: realLinks }).stderr);
+  const realLinksResult = runCli({ root: realLinks });
+  assert.equal(realLinksResult.status, 0, realLinksResult.stderr);
 
   const dbl = withCopy(t, (dir) => {
     write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n\\\\[example](does-not-exist.md)\n`);
   });
-  assert.equal(runCli({ root: dbl }).status, 1);
+  const dblResult = runCli({ root: dbl });
+  assert.equal(dblResult.status, 1);
+  assert.match(dblResult.stderr, /LINK README\.md: does-not-exist\.md/);
 
   const notesEscape = withCopy(t, (dir) => {
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'architecture-patterns-notes-'));
@@ -542,14 +650,6 @@ test('review regressions: fifo, comments, shortcuts, nested patterns, urls, yaml
   assert.match(escapeResult.stderr, /notes|симлинк|корень/);
 });
 
-function withoutLiveInboxLink(noteText) {
-  return noteText.replace('[Приём вебхуков через inbox](../patterns/webhook-inbox.md)', 'приём вебхуков через inbox');
-}
-
-function inboxLinks(markdown) {
-  return extractLinks(markdown).filter((link) => link.kind === 'link' && link.dest === '../patterns/webhook-inbox.md');
-}
-
 test('CRLF definition title does not count as a webhook link', (t) => {
   const markdown = '  [inbox]: ../patterns/transactional-outbox.md "see\r\n  [Приём](../patterns/webhook-inbox.md)"\r\n';
   assert.equal(inboxLinks(markdown).length, 0);
@@ -560,6 +660,7 @@ test('CRLF definition title does not count as a webhook link', (t) => {
   const result = runCli({ root: damaged });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /WEBHOOK/);
+  assert.doesNotMatch(result.stderr, /LINK/);
 });
 
 test('CR definition title does not count as a webhook link', (t) => {
@@ -572,6 +673,7 @@ test('CR definition title does not count as a webhook link', (t) => {
   const result = runCli({ root: damaged });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /WEBHOOK/);
+  assert.doesNotMatch(result.stderr, /LINK/);
 });
 
 test('destination on the line after the label does not leak a title link', (t) => {
@@ -584,6 +686,7 @@ test('destination on the line after the label does not leak a title link', (t) =
   const result = runCli({ root: damaged });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /WEBHOOK/);
+  assert.doesNotMatch(result.stderr, /LINK/);
 });
 
 test('paragraph continuation keeps a visible inbox link', (t) => {
@@ -593,7 +696,8 @@ test('paragraph continuation keeps a visible inbox link', (t) => {
     const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
     write(note, `${withoutLiveInboxLink(read(note))}\n${markdown}`);
   });
-  assert.equal(runCli({ root: kept }).status, 0, runCli({ root: kept }).stderr);
+  const keptResult = runCli({ root: kept });
+  assert.equal(keptResult.status, 0, keptResult.stderr);
 
   const paragraphLink = 'See [Приём](../patterns/webhook-inbox.md) here\n[inbox]: ../patterns/transactional-outbox.md\n';
   assert.equal(inboxLinks(paragraphLink).length, 1);
@@ -603,7 +707,7 @@ test('definition block boundaries keep real links and skip unused titles', (t) =
   const headingThenDef = '## Extra\n[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n';
   assert.equal(inboxLinks(headingThenDef).length, 0);
 
-  const twoDefs = '[other]: ../patterns/other.md\n[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n';
+  const twoDefs = '[other]: ../patterns/transactional-outbox.md\n[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n';
   assert.equal(inboxLinks(twoDefs).length, 0);
 
   const blankAfterColon = '[inbox]:\n\n../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n';
@@ -616,12 +720,14 @@ test('definition block boundaries keep real links and skip unused titles', (t) =
   const headingResult = runCli({ root: headingDamaged });
   assert.equal(headingResult.status, 1);
   assert.match(headingResult.stderr, /WEBHOOK/);
+  assert.doesNotMatch(headingResult.stderr, /LINK/);
 
   const liveWithCrlf = withCopy(t, (dir) => {
     const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
     write(note, `${read(note)}\n\n  [inbox]: ../patterns/transactional-outbox.md "see\r\n  [Приём](../patterns/webhook-inbox.md)"\r\n`);
   });
-  assert.equal(runCli({ root: liveWithCrlf }).status, 0, runCli({ root: liveWithCrlf }).stderr);
+  const liveResult = runCli({ root: liveWithCrlf });
+  assert.equal(liveResult.status, 0, liveResult.stderr);
 });
 
 test('independent damages are all reported and original corpus stays intact', (t) => {
@@ -637,4 +743,236 @@ test('independent damages are all reported and original corpus stays intact', (t
   assert.equal(read(path.join(defaultSkillRoot, 'SKILL.md')), before);
   const again = runCli();
   assert.equal(again.status, 0, again.stderr);
+});
+
+test('CommonMark block boundaries: thematic breaks, Setext, and ATX before definitions', (t) => {
+  const prefixes = [
+    ['thematic ***', '***\n'],
+    ['thematic ---', '---\n'],
+    ['Setext ===', 'Section\n===\n'],
+    ['Setext ---', 'Section\n---\n'],
+    ['ATX ##', '## Section\n'],
+  ];
+
+  for (const [label, prefix] of prefixes) {
+    const realRef = `${prefix}[inbox]: ../patterns/webhook-inbox.md\n\n[inbox]\n`;
+    assert.equal(inboxLinks(realRef).length, 1, `real ref after ${label}`);
+
+    const unusedFakeTitle = `${prefix}[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n`;
+    assert.equal(inboxLinks(unusedFakeTitle).length, 0, `unused title after ${label}`);
+  }
+
+  const validAfterSetextAndRule = withCopy(t, (dir) => {
+    const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
+    write(note, `${withoutLiveInboxLink(read(note))}\n\n***\n[inbox]: ../patterns/webhook-inbox.md\n\n[inbox]\n`);
+  });
+  const validResult = runCli({ root: validAfterSetextAndRule });
+  assert.equal(validResult.status, 0, validResult.stderr);
+
+  const fakeAfterSetext = withCopy(t, (dir) => {
+    const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
+    write(
+      note,
+      `${withoutLiveInboxLink(read(note))}\n\nExtra\n---\n[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n`,
+    );
+  });
+  const fakeResult = runCli({ root: fakeAfterSetext });
+  assert.equal(fakeResult.status, 1);
+  assert.match(fakeResult.stderr, /WEBHOOK references\/notes\/duplicate-integrations\.md: webhook-inbox\.md/);
+  assert.doesNotMatch(fakeResult.stderr, /LINK/);
+});
+
+test('CommonMark duplicate labels, full/collapsed/shortcut links and images', (t) => {
+  const dupFirstWins = '[inbox]: ../patterns/transactional-outbox.md\n[inbox]: ../patterns/webhook-inbox.md\n\n[inbox]\n';
+  assert.deepEqual(parseMarkdown(dupFirstWins).links, [{ kind: 'link', dest: '../patterns/transactional-outbox.md' }]);
+
+  const dupWebhookFirst = '[inbox]: ../patterns/webhook-inbox.md\n[inbox]: ../patterns/transactional-outbox.md\n\n[inbox]\n';
+  assert.deepEqual(parseMarkdown(dupWebhookFirst).links, [{ kind: 'link', dest: '../patterns/webhook-inbox.md' }]);
+
+  const forms = [
+    '[a]: one.md',
+    '[b]: two.md',
+    '[c]: three.md',
+    '',
+    '[full][a] [b][] [c] ![ifull][a] ![b][] ![c]',
+  ].join('\n');
+  assert.deepEqual(parseMarkdown(forms).links, [
+    { kind: 'link', dest: 'one.md' },
+    { kind: 'link', dest: 'two.md' },
+    { kind: 'link', dest: 'three.md' },
+    { kind: 'image', dest: 'one.md' },
+    { kind: 'image', dest: 'two.md' },
+    { kind: 'image', dest: 'three.md' },
+  ]);
+
+  const dupBlocksWebhook = withCopy(t, (dir) => {
+    const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
+    write(note, `${withoutLiveInboxLink(read(note))}\n\n${dupFirstWins}`);
+  });
+  const dupResult = runCli({ root: dupBlocksWebhook });
+  assert.equal(dupResult.status, 1);
+  assert.match(dupResult.stderr, /WEBHOOK references\/notes\/duplicate-integrations\.md: webhook-inbox\.md/);
+  assert.doesNotMatch(dupResult.stderr, /LINK/);
+
+  const brokenShortcutImage = withCopy(t, (dir) => {
+    write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n\n![missing-diagram]\n\n[missing-diagram]: assets/missing.png\n`);
+  });
+  const imgResult = runCli({ root: brokenShortcutImage });
+  assert.equal(imgResult.status, 1);
+  assert.match(imgResult.stderr, /LINK README\.md: assets\/missing\.png/);
+});
+
+test('code spans, longer closing fences, and HTML comments are excluded from links and prose', (t) => {
+  const sample = [
+    'Inline double backticks: `` [bad1](missing1.md) ``.',
+    'Multiline code span: `line1',
+    '[bad2](missing2.md)`.',
+    'Inline comment: before <!-- [bad3](missing3.md) --> after.',
+    '',
+    '```sh',
+    '[bad4](missing4.md)',
+    '````',
+    '',
+    '<!--',
+    '[bad5](missing5.md)',
+    '',
+    '## Ограничения',
+    'Hidden',
+    '-->',
+    '',
+    '[real](../patterns/webhook-inbox.md)',
+  ].join('\n');
+
+  const doc = parseMarkdown(sample);
+  assert.deepEqual(doc.links, [{ kind: 'link', dest: '../patterns/webhook-inbox.md' }]);
+  assert.equal(doc.headings.length, 0);
+
+  const commentedHeadingDoc = parseMarkdown('## <!-- Ограничения --> Источники\n\nТекст.\n');
+  assert.equal(commentedHeadingDoc.headings.length, 1);
+  assert.equal(commentedHeadingDoc.headings[0].title, 'Источники');
+
+  const readmeSafe = withCopy(t, (dir) => {
+    write(
+      path.join(dir, 'README.md'),
+      `${read(path.join(dir, 'README.md'))}\n\n\`\` [bad1](missing1.md) \`\`\n\n\`line1\n[bad2](missing2.md)\`\n\n\`\`\`sh\n[bad3](missing3.md)\n\`\`\`\`\n\n<!-- [bad4](missing4.md) -->\n`,
+    );
+  });
+  const safeResult = runCli({ root: readmeSafe });
+  assert.equal(safeResult.status, 0, safeResult.stderr);
+});
+
+test('constraint section rejects shell code block only and honors heading depth regardless of source', (t) => {
+  const shellOnlyDoc = parseMarkdown(
+    '# Inbox\n\nText.\n\n## Ограничения\n\n```sh\n# comment\necho hi\n```\n\n## Источники\n\n- [Stripe](https://docs.stripe.com/webhooks)\n',
+  );
+  const constraintHeading = shellOnlyDoc.headings.find((h) => /огранич/i.test(h.title));
+  assert.ok(constraintHeading);
+  assert.equal(constraintHeading.proseText, '');
+
+  const subheadingOnlyDoc = parseMarkdown('## Ограничения\n\n### Детали\n\n## Источники\n\nТекст.\n');
+  assert.equal(subheadingOnlyDoc.headings[0].proseText, '');
+
+  const subheadingWithProseDoc = parseMarkdown('## Ограничения\n\n### Детали\n\nТекст ограничения.\n\n## Источники\n');
+  assert.equal(subheadingWithProseDoc.headings[0].proseText, 'Текст ограничения.');
+
+  const shellOnly = withCopy(t, (dir) => {
+    const url = webhookSourceUrl(dir);
+    write(
+      path.join(dir, 'references', 'patterns', 'webhook-inbox.md'),
+      `# Inbox\n\nText.\n\n## Ограничения\n\n\`\`\`sh\n# comment\necho hi\n\`\`\`\n\n## Источники\n\n- [Stripe](${url})\n`,
+    );
+  });
+  const shellOnlyResult = runCli({ root: shellOnly });
+  assert.equal(shellOnlyResult.status, 1);
+  assert.match(shellOnlyResult.stderr, /WEBHOOK references\/patterns\/webhook-inbox\.md: constraint/);
+  assert.doesNotMatch(shellOnlyResult.stderr, /первоисточник/);
+
+  const shellThenProse = withCopy(t, (dir) => {
+    const url = webhookSourceUrl(dir);
+    write(
+      path.join(dir, 'references', 'patterns', 'webhook-inbox.md'),
+      `# Inbox\n\nText.\n\n## Ограничения\n\n\`\`\`sh\n# comment\necho hi\n\`\`\`\n\nХраните историю дедупликации на окно повторов.\n\n## Источники\n\n- [Stripe](${url})\n`,
+    );
+  });
+  const shellThenProseResult = runCli({ root: shellThenProse });
+  assert.equal(shellThenProseResult.status, 0, shellThenProseResult.stderr);
+
+  const higherHeadingStopsSection = withCopy(t, (dir) => {
+    const url = webhookSourceUrl(dir);
+    write(
+      path.join(dir, 'references', 'patterns', 'webhook-inbox.md'),
+      `# Inbox\n\nText.\n\n### Ограничения\n\n## Источники\n\nПрочий текст.\n\n- [Stripe](${url})\n`,
+    );
+  });
+  const higherHeadingResult = runCli({ root: higherHeadingStopsSection });
+  assert.equal(higherHeadingResult.status, 1);
+  assert.match(higherHeadingResult.stderr, /WEBHOOK references\/patterns\/webhook-inbox\.md: constraint/);
+  assert.doesNotMatch(higherHeadingResult.stderr, /первоисточник/);
+
+  const inlineCodeOnlyConstraint = withCopy(t, (dir) => {
+    const url = webhookSourceUrl(dir);
+    write(
+      path.join(dir, 'references', 'patterns', 'webhook-inbox.md'),
+      `# Inbox\n\nText.\n\n## Ограничения\n\n\`only inline code\`\n\n## Источники\n\n- [Stripe](${url})\n`,
+    );
+  });
+  const inlineCodeResult = runCli({ root: inlineCodeOnlyConstraint });
+  assert.equal(inlineCodeResult.status, 1);
+  assert.match(inlineCodeResult.stderr, /WEBHOOK references\/patterns\/webhook-inbox\.md: constraint/);
+  assert.doesNotMatch(inlineCodeResult.stderr, /первоисточник/);
+
+  const setextConstraint = withCopy(t, (dir) => {
+    const url = webhookSourceUrl(dir);
+    write(
+      path.join(dir, 'references', 'patterns', 'webhook-inbox.md'),
+      `Inbox\n=====\n\nText.\n\nОграничения\n---\n\nОкно дедупликации ограничено сроком хранения.\n\nИсточники\n---\n\n- [Stripe](${url})\n`,
+    );
+  });
+  const setextResult = runCli({ root: setextConstraint });
+  assert.equal(setextResult.status, 0, setextResult.stderr);
+});
+
+test('YAML separation, disallowed URI schemes, empty links, and node_modules isolation', (t) => {
+  const pointersOnlyInYaml = withCopy(t, (dir) => {
+    write(
+      path.join(dir, 'SKILL.md'),
+      `---\nname: architecture-patterns\ndescription: "README.md references/graph.json references/primary-sources.md"\n---\n\nOnly generic instructions.\n`,
+    );
+  });
+  const yamlPtrResult = runCli({ root: pointersOnlyInYaml });
+  assert.equal(yamlPtrResult.status, 1);
+  assert.match(yamlPtrResult.stderr, /SKILL SKILL\.md: README\.md/);
+
+  const yamlLinkNotParsed = withCopy(t, (dir) => {
+    const skill = read(path.join(dir, 'SKILL.md'));
+    write(
+      path.join(dir, 'SKILL.md'),
+      skill.replace(/^description:.*$/m, 'description: "Use [docs](does-not-exist.md) as metadata"'),
+    );
+  });
+  const yamlLinkResult = runCli({ root: yamlLinkNotParsed });
+  assert.equal(yamlLinkResult.status, 0, yamlLinkResult.stderr);
+
+  const disallowedScheme = withCopy(t, (dir) => {
+    write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n\n[bad](javascript:alert(1))\n`);
+  });
+  const schemeResult = runCli({ root: disallowedScheme });
+  assert.equal(schemeResult.status, 1);
+  assert.match(schemeResult.stderr, /LINK README\.md: javascript:alert\(1\).*недопустимая схема javascript/);
+
+  const emptyLink = withCopy(t, (dir) => {
+    write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n\n[empty]()\n`);
+  });
+  const emptyLinkResult = runCli({ root: emptyLink });
+  assert.equal(emptyLinkResult.status, 1);
+  assert.match(emptyLinkResult.stderr, /LINK README\.md: \(\).*пустое назначение/);
+
+  const withNodeModules = withCopy(t, (dir) => {
+    fs.mkdirSync(path.join(dir, 'node_modules', 'dep'), { recursive: true });
+    write(path.join(dir, 'node_modules', 'dep', 'README.md'), '[broken](missing-dep.md)\n');
+    fs.mkdirSync(path.join(dir, 'references', 'node_modules', 'dep'), { recursive: true });
+    write(path.join(dir, 'references', 'node_modules', 'dep', 'README.md'), '[broken](missing-ref-dep.md)\n');
+  });
+  const nmResult = runCli({ root: withNodeModules });
+  assert.equal(nmResult.status, 0, nmResult.stderr);
 });

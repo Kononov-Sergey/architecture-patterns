@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import MarkdownIt from 'markdown-it';
 
 const SKILL_NAME = 'architecture-patterns';
 const WEBHOOK_TOPIC = 'duplicate-integrations';
@@ -9,6 +10,12 @@ const WEBHOOK_PATTERN = 'webhook-inbox.md';
 const WEBHOOK_SOURCE = 'webhook-inbox';
 const CONSTRAINT_HEADING = /огранич|limit|constraint|caveat/i;
 const REQUIRED_SKILL_POINTERS = ['README.md', 'references/graph.json', 'references/primary-sources.md'];
+const SKIPPED_DIRS = new Set(['node_modules', '.git']);
+
+const markdownParser = new MarkdownIt('commonmark');
+// CommonMark parses all URI schemes as links; keep them in the token stream so
+// disallowed schemes (e.g. javascript:, file:, data:) are explicitly rejected.
+markdownParser.validateLink = () => true;
 
 export function defaultSkillRoot() {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,6 +61,14 @@ function isAbsoluteLocal(target) {
   return path.isAbsolute(target) || /^[a-zA-Z]:[\\/]/.test(target) || target.startsWith('\\\\');
 }
 
+function safeDecodeUri(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 function readText(abs) {
   return fs.readFileSync(abs, 'utf8');
 }
@@ -71,6 +86,24 @@ function statSafe(abs) {
     return fs.statSync(abs);
   } catch {
     return null;
+  }
+}
+
+function lstatSafe(abs) {
+  try {
+    return fs.lstatSync(abs);
+  } catch {
+    return null;
+  }
+}
+
+function isRegularFile(abs) {
+  try {
+    const lst = fs.lstatSync(abs);
+    if (lst.isSymbolicLink()) return fs.statSync(abs).isFile();
+    return lst.isFile();
+  } catch {
+    return false;
   }
 }
 
@@ -119,10 +152,8 @@ export function resolveSkillRoot({ argv = process.argv.slice(2), env = process.e
   if (!st) {
     return { ok: false, code: 2, message: `LAUNCH ${source}: ${resolved} — корень недоступен` };
   }
-  let real;
-  try {
-    real = fs.realpathSync(resolved);
-  } catch {
+  const real = safeRealpath(resolved);
+  if (!real) {
     return { ok: false, code: 2, message: `LAUNCH ${source}: ${resolved} — корень недоступен` };
   }
   const realStat = statSafe(real);
@@ -132,35 +163,19 @@ export function resolveSkillRoot({ argv = process.argv.slice(2), env = process.e
   return { ok: true, root: real, source };
 }
 
-function stripComments(text) {
-  return text.replace(/<!--[\s\S]*?-->/g, '');
-}
-
-function stripFenced(text) {
-  return text.replace(/^( {0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1\2[ \t]*$/gm, '');
-}
-
-function stripInlineCode(text) {
-  return text.replace(/`[^`\n]*`/g, '');
-}
-
-export function visibleMarkdown(text) {
-  return stripInlineCode(stripFenced(stripComments(text)));
-}
-
 function parseFrontmatter(text) {
-  const normalized = text.replace(/^\uFEFF/, '');
-  if (!normalized.startsWith('---\n') && !normalized.startsWith('---\r\n')) {
+  const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  if (!normalized.startsWith('---\n')) {
     return { ok: false, reason: 'нет YAML frontmatter' };
   }
-  const match = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  const match = normalized.match(/^---\n([\s\S]*?)\n---(?:\n|$)([\s\S]*)$/);
   if (!match) {
     return { ok: false, reason: 'frontmatter не закрыт' };
   }
   const raw = match[1];
   const body = match[2];
   const fields = {};
-  const lines = raw.split(/\r?\n/);
+  const lines = raw.split('\n');
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (!line.trim() || line.trim().startsWith('#')) continue;
@@ -176,7 +191,10 @@ function parseFrontmatter(text) {
         folded.push(lines[i].replace(/^\s+/, ''));
       }
       value = folded.join(value === '>' ? ' ' : '\n').trim();
-    } else if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+    } else if (
+      value.length >= 2 &&
+      ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))
+    ) {
       value = value.slice(1, -1);
     } else if ((key === 'name' || key === 'description') && /^[[{]/.test(rawValue.trim())) {
       return { ok: false, reason: `${key} должен быть простой строкой` };
@@ -184,6 +202,122 @@ function parseFrontmatter(text) {
     fields[key] = value;
   }
   return { ok: true, fields, body };
+}
+
+export function parseMarkdown(source) {
+  const tokens = markdownParser.parse(source, {});
+  const links = [];
+  const sections = [];
+  const openSections = [];
+  const visibleBlocks = [];
+  const proseBlocks = [];
+  const inlineCodes = [];
+
+  let inHeading = false;
+  let currentHeading = null;
+
+  for (const token of tokens) {
+    if (token.type === 'heading_open') {
+      inHeading = true;
+      const level = Number(token.tag.slice(1));
+      if (token.level === 0) {
+        while (openSections.length > 0 && openSections[openSections.length - 1].level >= level) {
+          openSections.pop();
+        }
+        currentHeading = { level, title: '', proseBlocks: [] };
+        sections.push(currentHeading);
+        openSections.push(currentHeading);
+      } else {
+        currentHeading = null;
+      }
+      continue;
+    }
+    if (token.type === 'heading_close') {
+      inHeading = false;
+      currentHeading = null;
+      continue;
+    }
+    if (token.type !== 'inline' || !token.children) {
+      continue;
+    }
+
+    const textParts = [];
+    for (const child of token.children) {
+      if (child.type === 'link_open') {
+        links.push({ kind: 'link', dest: child.attrGet('href') ?? '' });
+      } else if (child.type === 'image') {
+        links.push({ kind: 'image', dest: child.attrGet('src') ?? '' });
+      } else if (child.type === 'code_inline') {
+        inlineCodes.push(child.content);
+      } else if (child.type === 'text' || child.type === 'text_special') {
+        textParts.push(child.content);
+      } else if (child.type === 'softbreak' || child.type === 'hardbreak') {
+        textParts.push('\n');
+      }
+    }
+
+    const blockText = textParts.join('');
+    const hasText = blockText.trim().length > 0;
+    if (hasText) {
+      visibleBlocks.push(blockText);
+    }
+    if (inHeading) {
+      if (currentHeading) {
+        currentHeading.title = blockText.trim();
+      }
+    } else if (hasText) {
+      proseBlocks.push(blockText);
+      for (const section of openSections) {
+        section.proseBlocks.push(blockText);
+      }
+    }
+  }
+
+  return {
+    links,
+    headings: sections.map(({ level, title, proseBlocks: sectionProse }) => ({
+      level,
+      title,
+      proseText: sectionProse.join('\n').trim(),
+    })),
+    visibleText: visibleBlocks.join('\n').trim(),
+    proseText: proseBlocks.join('\n').trim(),
+    inlineCodes,
+  };
+}
+
+function createDocumentStore(root) {
+  const skillPath = path.join(root, 'SKILL.md');
+  const skillReal = isRegularFile(skillPath) ? safeRealpath(skillPath) : null;
+  const docs = new Map();
+  let skillCache = null;
+
+  function getSkill() {
+    if (skillCache !== null) return skillCache;
+    if (!skillReal || !isInside(root, skillReal)) return null;
+    const raw = readText(skillReal);
+    const frontmatter = parseFrontmatter(raw);
+    const doc = parseMarkdown(frontmatter.ok ? frontmatter.body : raw);
+    docs.set(skillReal, doc);
+    skillCache = { frontmatter, doc };
+    return skillCache;
+  }
+
+  function getDoc(abs) {
+    const key = safeRealpath(abs);
+    if (!key || !isInside(root, key)) {
+      throw new Error(`file outside skill root: ${abs}`);
+    }
+    if (docs.has(key)) return docs.get(key);
+    if (skillReal && key === skillReal) {
+      return getSkill().doc;
+    }
+    const doc = parseMarkdown(readText(key));
+    docs.set(key, doc);
+    return doc;
+  }
+
+  return { getSkill, getDoc };
 }
 
 function hasToken(haystack, token) {
@@ -197,210 +331,6 @@ function hasToken(haystack, token) {
     idx += 1;
   }
   return false;
-}
-
-function collectMentionedReferenceFiles(body) {
-  const visible = stripFenced(stripComments(body));
-  const found = new Set();
-  const re = /references\/[A-Za-z0-9._/-]+\.[A-Za-z0-9]+/g;
-  let match;
-  while ((match = re.exec(visible))) {
-    found.add(match[0]);
-  }
-  return found;
-}
-
-function parseDestination(raw) {
-  let dest = raw.trim();
-  if (dest.startsWith('<') && dest.endsWith('>')) dest = dest.slice(1, -1).trim();
-  const titled = dest.match(/^(\S+)(?:\s+("[^"]*"|'[^']*'|\([^)]*\)))?$/);
-  if (titled) dest = titled[1];
-  return dest;
-}
-
-function readBalanced(text, start, open, close) {
-  if (text[start] !== open) return null;
-  let depth = 0;
-  for (let i = start; i < text.length; i += 1) {
-    if (text[i] === '\\') {
-      i += 1;
-      continue;
-    }
-    if (text[i] === open) depth += 1;
-    else if (text[i] === close) {
-      depth -= 1;
-      if (depth === 0) return { value: text.slice(start + 1, i), end: i + 1 };
-    }
-  }
-  return null;
-}
-
-function isEscaped(text, index) {
-  let slashes = 0;
-  for (let i = index - 1; i >= 0 && text[i] === '\\'; i -= 1) slashes += 1;
-  return slashes % 2 === 1;
-}
-
-function isBlankLine(line) {
-  return /^\s*$/.test(line);
-}
-
-function consumeDestination(text) {
-  let i = 0;
-  while (text[i] === ' ' || text[i] === '\t') i += 1;
-  if (i >= text.length) return null;
-  if (text[i] === '<') {
-    const end = text.indexOf('>', i + 1);
-    if (end < 0) return null;
-    return { dest: text.slice(i + 1, end), rest: text.slice(end + 1) };
-  }
-  let j = i;
-  while (j < text.length && text[j] !== ' ' && text[j] !== '\t') j += 1;
-  if (j === i) return null;
-  return { dest: text.slice(i, j), rest: text.slice(j) };
-}
-
-function titleCloser(open) {
-  if (open === '"') return '"';
-  if (open === "'") return "'";
-  if (open === '(') return ')';
-  return null;
-}
-
-function consumeTitle(lines, startLine, startCol) {
-  const first = lines[startLine];
-  let col = startCol;
-  while (first[col] === ' ' || first[col] === '\t') col += 1;
-  const closer = titleCloser(first[col]);
-  if (!closer) return null;
-  let lineIndex = startLine;
-  col += 1;
-  while (lineIndex < lines.length) {
-    const line = lines[lineIndex];
-    if (lineIndex > startLine && isBlankLine(line)) return null;
-    while (col < line.length) {
-      if (line[col] === '\\') {
-        col += 2;
-        continue;
-      }
-      if (line[col] === closer) {
-        if (!/^[ \t]*$/.test(line.slice(col + 1))) return null;
-        return { end: lineIndex };
-      }
-      col += 1;
-    }
-    lineIndex += 1;
-    col = 0;
-  }
-  return null;
-}
-
-function finishDefinition(lines, destLine, destPart, label) {
-  const afterDest = destPart.rest;
-  if (/^[ \t]*$/.test(afterDest)) {
-    if (destLine + 1 < lines.length && !isBlankLine(lines[destLine + 1])) {
-      const nextTitle = consumeTitle(lines, destLine + 1, 0);
-      if (nextTitle) return { end: nextTitle.end, label, dest: destPart.dest };
-    }
-    return { end: destLine, label, dest: destPart.dest };
-  }
-  if (!/^[ \t]+/.test(afterDest)) return null;
-  const sameLineTitle = consumeTitle(lines, destLine, lines[destLine].length - afterDest.length);
-  if (!sameLineTitle) return null;
-  return { end: sameLineTitle.end, label, dest: destPart.dest };
-}
-
-function parseLinkDefinition(lines, start) {
-  const head = lines[start].match(/^ {0,3}\[([^\]]+)\]:(.*)$/);
-  if (!head) return null;
-  const sameLineDest = consumeDestination(head[2]);
-  if (sameLineDest) return finishDefinition(lines, start, sameLineDest, head[1]);
-  if (!/^[ \t]*$/.test(head[2])) return null;
-  if (start + 1 >= lines.length || isBlankLine(lines[start + 1])) return null;
-  const nextDest = consumeDestination(lines[start + 1]);
-  if (!nextDest) return null;
-  return finishDefinition(lines, start + 1, nextDest, head[1]);
-}
-
-function isAtxHeading(line) {
-  return /^ {0,3}#{1,6}(?:\s|$)/.test(line);
-}
-
-function collectDefinitions(text) {
-  const refs = new Map();
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  const kept = [];
-  let paragraphOpen = false;
-  for (let i = 0; i < lines.length; ) {
-    const line = lines[i];
-    if (isBlankLine(line) || isAtxHeading(line)) {
-      kept.push(line);
-      paragraphOpen = false;
-      i += 1;
-      continue;
-    }
-    if (!paragraphOpen) {
-      const parsed = parseLinkDefinition(lines, i);
-      if (parsed) {
-        refs.set(parsed.label.trim().toLowerCase(), parseDestination(parsed.dest));
-        i = parsed.end + 1;
-        paragraphOpen = false;
-        continue;
-      }
-    }
-    kept.push(line);
-    paragraphOpen = true;
-    i += 1;
-  }
-  return { refs, scanText: kept.join('\n') };
-}
-
-export function extractLinks(markdown) {
-  const text = visibleMarkdown(markdown);
-  const { refs, scanText } = collectDefinitions(text);
-
-  const links = [];
-  for (let i = 0; i < scanText.length; i += 1) {
-    if (scanText[i] === '[' && isEscaped(scanText, i)) continue;
-    const image = scanText[i] === '!' && scanText[i + 1] === '[' && !isEscaped(scanText, i);
-    const start = image ? i + 1 : scanText[i] === '[' ? i : -1;
-    if (start < 0) continue;
-    const label = readBalanced(scanText, start, '[', ']');
-    if (!label) continue;
-    let dest = null;
-    let kind = image ? 'image' : 'link';
-    if (scanText[label.end] === '(') {
-      const inner = readBalanced(scanText, label.end, '(', ')');
-      if (!inner) {
-        links.push({ kind, dest: '', empty: true });
-        i = label.end;
-        continue;
-      }
-      dest = parseDestination(inner.value);
-      i = inner.end - 1;
-    } else if (scanText[label.end] === '[') {
-      const ref = readBalanced(scanText, label.end, '[', ']');
-      if (!ref) continue;
-      const key = (ref.value.trim() || label.value.trim()).toLowerCase();
-      dest = refs.has(key) ? refs.get(key) : null;
-      i = ref.end - 1;
-      if (dest === null) {
-        links.push({ kind, dest: '', empty: true, missingRef: key });
-        continue;
-      }
-    } else {
-      const key = label.value.trim().toLowerCase();
-      if (!image && refs.has(key)) {
-        dest = refs.get(key);
-        i = label.end - 1;
-      } else {
-        i = label.end - 1;
-        continue;
-      }
-    }
-    links.push({ kind, dest, empty: dest === '' });
-  }
-  return links;
 }
 
 function splitDest(dest) {
@@ -417,6 +347,8 @@ function splitDest(dest) {
 
 function classifyDest(dest) {
   if (dest === '') return { type: 'empty' };
+  const { pathPart } = splitDest(dest);
+  if (isAbsoluteLocal(pathPart)) return { type: 'local', dest };
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(dest)) {
     const scheme = dest.slice(0, dest.indexOf(':')).toLowerCase();
     if (scheme === 'http' || scheme === 'https') return { type: 'http', dest };
@@ -427,45 +359,48 @@ function classifyDest(dest) {
   return { type: 'local', dest };
 }
 
-function checkHttpUrl(url, errors, file, detail) {
-  if (hasWhitespace(url)) {
-    fail(errors, 'URL', file, detail, 'URL содержит пробельные символы');
-    return false;
-  }
-  if (!/^https?:\/\//i.test(url)) {
-    fail(errors, 'URL', file, detail, 'ожидался абсолютный HTTP(S) URL');
-    return false;
-  }
+function validateHttpUrlReason(url) {
+  if (hasWhitespace(url)) return 'URL содержит пробельные символы';
+  if (!/^https?:\/\//i.test(url)) return 'ожидался абсолютный HTTP(S) URL';
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      fail(errors, 'URL', file, detail, 'ожидался абсолютный HTTP(S) URL');
-      return false;
+      return 'ожидался абсолютный HTTP(S) URL';
     }
-    if (!parsed.host) {
-      fail(errors, 'URL', file, detail, 'у URL нет хоста');
-      return false;
-    }
-    return true;
+    if (!parsed.host) return 'у URL нет хоста';
+    return null;
   } catch {
-    fail(errors, 'URL', file, detail, 'URL синтаксически некорректен');
+    return 'URL синтаксически некорректен';
+  }
+}
+
+function checkHttpUrl(url, errors, file, detail) {
+  const reason = validateHttpUrlReason(url);
+  if (reason) {
+    fail(errors, 'URL', file, detail, reason);
     return false;
   }
+  return true;
 }
 
 function resolveLocalTarget({ root, fromFile, dest, errors, category }) {
   const file = relFromRoot(root, fromFile);
   if (dest === '') {
-    fail(errors, category, file, dest || '(empty)', 'пустое назначение ссылки');
+    fail(errors, category, file, '(empty)', 'пустое назначение ссылки');
     return null;
   }
   const { pathPart } = splitDest(dest);
-  if (pathPart === '') return fromFile;
-  if (isAbsoluteLocal(pathPart)) {
+  if (pathPart === '') return safeRealpath(fromFile) || fromFile;
+  const decodedPath = safeDecodeUri(pathPart);
+  if (decodedPath === null) {
+    fail(errors, category, file, dest, 'некорректное percent-кодирование пути');
+    return null;
+  }
+  if (isAbsoluteLocal(decodedPath)) {
     fail(errors, category, file, dest, 'абсолютный локальный путь запрещён');
     return null;
   }
-  const joined = path.resolve(path.dirname(fromFile), pathPart);
+  const joined = path.resolve(path.dirname(fromFile), decodedPath);
   if (!isInside(root, joined)) {
     fail(errors, category, file, dest, 'цель выходит за корень скилла');
     return null;
@@ -487,14 +422,37 @@ function resolveLocalTarget({ root, fromFile, dest, errors, category }) {
   return real;
 }
 
-function isRegularFile(abs) {
-  try {
-    const lst = fs.lstatSync(abs);
-    if (lst.isSymbolicLink()) return fs.statSync(abs).isFile();
-    return lst.isFile();
-  } catch {
-    return false;
+function linkMatchesPointer(dest, pointer) {
+  if (!dest || classifyDest(dest).type !== 'local') return false;
+  const { pathPart } = splitDest(dest);
+  const decoded = safeDecodeUri(pathPart);
+  if (decoded === null) return false;
+  return decoded.replace(/^\.\//, '') === pointer;
+}
+
+function skillHasPointer(doc, pointer) {
+  if (hasToken(doc.visibleText, pointer)) return true;
+  if (doc.inlineCodes.some((code) => hasToken(code, pointer))) return true;
+  return doc.links.some((link) => link.kind === 'link' && linkMatchesPointer(link.dest, pointer));
+}
+
+function collectMentionedReferenceFiles(doc) {
+  const found = new Set();
+  const re = /(?<![A-Za-z0-9_/-])references\/[A-Za-z0-9._/-]+\.[A-Za-z0-9]+/g;
+  const scan = (text) => {
+    for (const match of text.matchAll(re)) {
+      found.add(match[0]);
+    }
+  };
+  scan(doc.visibleText);
+  for (const code of doc.inlineCodes) scan(code);
+  for (const link of doc.links) {
+    if (link.kind !== 'link' || classifyDest(link.dest).type !== 'local') continue;
+    const { pathPart } = splitDest(link.dest);
+    const decoded = safeDecodeUri(pathPart);
+    if (decoded) scan(decoded.replace(/^\.\//, ''));
   }
+  return found;
 }
 
 function listMarkdown(dir) {
@@ -502,6 +460,7 @@ function listMarkdown(dir) {
   const out = [];
   const walk = (current) => {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      if (SKIPPED_DIRS.has(entry.name)) continue;
       const abs = path.join(current, entry.name);
       if (entry.isDirectory()) walk(abs);
       else if (entry.name.endsWith('.md') && isRegularFile(abs)) {
@@ -513,81 +472,57 @@ function listMarkdown(dir) {
   return out.sort();
 }
 
-function meaningfulText(markdown) {
-  const visible = visibleMarkdown(markdown)
-    .split(/\r?\n/)
-    .filter((line) => !/^\s{0,3}#{1,6}\s+/.test(line))
-    .join('\n')
-    .replace(/^\s*[-*+]\s+/gm, '')
-    .trim();
-  return visible;
-}
-
-function headingLevel(line) {
-  const match = line.match(/^\s{0,3}(#{1,6})\s+/);
-  return match ? match[1].length : 0;
-}
-
-function findConstraintSection(markdown) {
-  const lines = stripComments(markdown).split(/\r?\n/);
-  let inFence = false;
-  let fence = '';
-  for (let i = 0; i < lines.length; i += 1) {
-    const fenceMatch = lines[i].match(/^\s{0,3}(`{3,}|~{3,})/);
-    if (fenceMatch) {
-      if (!inFence) {
-        inFence = true;
-        fence = fenceMatch[1][0];
-      } else if (fenceMatch[1][0] === fence) {
-        inFence = false;
-      }
-      continue;
-    }
-    if (inFence) continue;
-    if (/<!--/.test(lines[i])) continue;
-    const level = headingLevel(lines[i]);
-    if (!level) continue;
-    const title = lines[i].replace(/^\s{0,3}#{1,6}\s+/, '');
-    if (!CONSTRAINT_HEADING.test(title)) continue;
-    const body = [];
-    for (let j = i + 1; j < lines.length; j += 1) {
-      const nextFence = lines[j].match(/^\s{0,3}(`{3,}|~{3,})/);
-      if (nextFence) {
-        body.push(lines[j]);
-        continue;
-      }
-      const nextLevel = headingLevel(lines[j]);
-      if (nextLevel && nextLevel <= level) break;
-      body.push(lines[j]);
-    }
-    return { heading: title, body: body.join('\n') };
+function markdownFiles(root) {
+  const files = [];
+  for (const name of ['SKILL.md', 'README.md']) {
+    const abs = path.join(root, name);
+    const real = safeRealpath(abs);
+    if (real && isInside(root, real) && isRegularFile(abs)) files.push(abs);
   }
-  return null;
+  const visitedDirs = new Set();
+  const walk = (dir) => {
+    const realDir = safeRealpath(dir);
+    if (!realDir || !isInside(root, realDir) || !statSafe(realDir)?.isDirectory()) return;
+    if (visitedDirs.has(realDir)) return;
+    visitedDirs.add(realDir);
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (SKIPPED_DIRS.has(entry.name)) continue;
+      const abs = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        const real = safeRealpath(abs);
+        if (!real || !isInside(root, real)) continue;
+      }
+      if (entry.isDirectory() || (entry.isSymbolicLink() && statSafe(abs)?.isDirectory())) walk(abs);
+      else if (entry.name.endsWith('.md') && isRegularFile(abs)) files.push(abs);
+    }
+  };
+  walk(path.join(root, 'references'));
+  return files;
 }
 
-function checkSkill(root, errors) {
-  const skillPath = path.join(root, 'SKILL.md');
-  if (!isRegularFile(skillPath)) {
-    fail(errors, 'SKILL', 'SKILL.md', 'file', 'файл отсутствует');
+function checkSkill(root, store, errors) {
+  const skill = store.getSkill();
+  if (!skill) {
+    const skillPath = path.join(root, 'SKILL.md');
+    fail(errors, 'SKILL', 'SKILL.md', 'file', lstatSafe(skillPath) ? 'симлинк выходит за корень скилла или недопустимый файл' : 'файл отсутствует');
     return null;
   }
-  const parsed = parseFrontmatter(readText(skillPath));
-  if (!parsed.ok) {
-    fail(errors, 'SKILL', 'SKILL.md', 'frontmatter', parsed.reason);
+  const { frontmatter, doc } = skill;
+  if (!frontmatter.ok) {
+    fail(errors, 'SKILL', 'SKILL.md', 'frontmatter', frontmatter.reason);
     return null;
   }
-  if (parsed.fields.name !== SKILL_NAME) {
+  if (frontmatter.fields.name !== SKILL_NAME) {
     fail(errors, 'SKILL', 'SKILL.md', 'name', `ожидалось имя ${SKILL_NAME}`);
   }
-  if (!parsed.fields.description || !String(parsed.fields.description).trim()) {
+  if (!frontmatter.fields.description || !String(frontmatter.fields.description).trim()) {
     fail(errors, 'SKILL', 'SKILL.md', 'description', 'описание пусто');
   }
-  if (!parsed.body.trim()) {
+  if (!frontmatter.body.trim()) {
     fail(errors, 'SKILL', 'SKILL.md', 'body', 'тело документа пусто');
   }
-  const bodyVisible = stripFenced(stripComments(parsed.body));
   for (const pointer of REQUIRED_SKILL_POINTERS) {
-    if (!hasToken(bodyVisible, pointer)) {
+    if (!skillHasPointer(doc, pointer)) {
       fail(errors, 'SKILL', 'SKILL.md', pointer, 'нет структурного указателя в теле');
     }
     const abs = path.join(root, pointer);
@@ -596,25 +531,26 @@ function checkSkill(root, errors) {
       fail(errors, 'SKILL', 'SKILL.md', pointer, 'упомянутый файл отсутствует внутри корня');
     }
   }
-  for (const mentioned of collectMentionedReferenceFiles(parsed.body)) {
+  for (const mentioned of collectMentionedReferenceFiles(doc)) {
     const abs = path.join(root, mentioned);
     const real = safeRealpath(abs);
     if (!real || !isInside(root, real) || !statSafe(real)?.isFile()) {
       fail(errors, 'SKILL', 'SKILL.md', mentioned, 'упомянутый файл отсутствует внутри корня');
     }
   }
-  return parsed;
+  return skill;
 }
 
 function loadGraph(root, errors) {
   const graphPath = path.join(root, 'references', 'graph.json');
-  if (!statSafe(graphPath)?.isFile()) {
-    fail(errors, 'GRAPH', 'references/graph.json', 'file', 'файл отсутствует');
+  const graphReal = isRegularFile(graphPath) ? safeRealpath(graphPath) : null;
+  if (!graphReal || !isInside(root, graphReal)) {
+    fail(errors, 'GRAPH', 'references/graph.json', 'file', lstatSafe(graphPath) ? 'симлинк выходит за корень скилла или недопустимый файл' : 'файл отсутствует');
     return null;
   }
   let parsed;
   try {
-    parsed = JSON.parse(readText(graphPath));
+    parsed = JSON.parse(readText(graphReal));
   } catch {
     fail(errors, 'GRAPH', 'references/graph.json', 'json', 'некорректный JSON');
     return null;
@@ -626,7 +562,7 @@ function loadGraph(root, errors) {
   return parsed;
 }
 
-function checkGraph(root, graph, errors) {
+function checkGraph(root, graph, store, errors) {
   if (!isPlainObject(graph.topics) || Object.keys(graph.topics).length === 0) {
     fail(errors, 'GRAPH', 'references/graph.json', 'topics', 'нужен непустой объект тем');
   }
@@ -676,11 +612,18 @@ function checkGraph(root, graph, errors) {
         } else {
           const real = safeRealpath(joined);
           const realNotes = safeRealpath(notesRoot);
-          if (!containedRealDir(root, notesRoot) || !real || !realNotes || !isInside(root, real) || !isInside(realNotes, real) || !statSafe(real)?.isFile()) {
+          if (
+            !containedRealDir(root, notesRoot) ||
+            !real ||
+            !realNotes ||
+            !isInside(root, real) ||
+            !isInside(realNotes, real) ||
+            !isRegularFile(real)
+          ) {
             fail(errors, 'GRAPH', 'references/graph.json', `${id}.note`, 'карточка отсутствует');
           } else {
-            const text = readText(real);
-            if (!meaningfulText(text)) {
+            const doc = store.getDoc(real);
+            if (!doc.proseText) {
               fail(errors, 'GRAPH', relFromRoot(root, real), id, 'карточка не содержит содержательного текста');
             }
             notesInGraph.set(toPosix(path.relative(realNotes, real)), id);
@@ -715,7 +658,7 @@ function checkGraph(root, graph, errors) {
   }
 
   for (const name of notesOnDisk) {
-    if (![...notesInGraph.keys()].includes(name)) {
+    if (!notesInGraph.has(name)) {
       fail(errors, 'GRAPH', `references/notes/${name}`, name, 'карточка на диске отсутствует в графе');
     }
   }
@@ -723,54 +666,39 @@ function checkGraph(root, graph, errors) {
   return { notes: notesInGraph };
 }
 
-function markdownFiles(root) {
-  const files = [];
-  for (const name of ['SKILL.md', 'README.md']) {
-    const abs = path.join(root, name);
-    if (statSafe(abs)?.isFile()) files.push(abs);
-  }
-  const walk = (dir) => {
-    if (!statSafe(dir)?.isDirectory()) return;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const abs = path.join(dir, entry.name);
-      if (entry.isSymbolicLink()) {
-        const real = safeRealpath(abs);
-        if (!real || !isInside(root, real)) continue;
-      }
-      if (entry.isDirectory() || (entry.isSymbolicLink() && statSafe(abs)?.isDirectory())) walk(abs);
-      else if (entry.name.endsWith('.md') && isRegularFile(abs)) files.push(abs);
-    }
-  };
-  walk(path.join(root, 'references'));
-  return files;
-}
-
-function checkLinksAndNavigation(root, graph, errors) {
+function checkLinksAndNavigation(root, store, errors) {
   const readmePath = path.join(root, 'README.md');
-  if (!statSafe(readmePath)?.isFile()) {
-    fail(errors, 'NAV', 'README.md', 'file', 'файл отсутствует');
+  const readmeReal = isRegularFile(readmePath) ? safeRealpath(readmePath) : null;
+  const readmeValid = Boolean(readmeReal && isInside(root, readmeReal));
+  if (!readmeValid) {
+    fail(errors, 'NAV', 'README.md', 'file', lstatSafe(readmePath) ? 'симлинк выходит за корень скилла или недопустимый файл' : 'файл отсутствует');
   }
 
   const files = markdownFiles(root);
-  const cardLinks = new Map();
   const readmeCards = new Set();
   const notesDir = path.join(root, 'references', 'notes');
   const patternsDir = path.join(root, 'references', 'patterns');
   const reachablePatterns = new Set();
+
+  const realNotesDir = containedRealDir(root, notesDir) ? safeRealpath(notesDir) : null;
+  const realPatternsDir = containedRealDir(root, patternsDir) ? safeRealpath(patternsDir) : null;
+  if (lstatSafe(patternsDir) && !realPatternsDir) {
+    fail(errors, 'NAV', 'references/patterns', 'patterns', 'каталог паттернов выходит за корень скилла');
+  }
 
   for (const abs of files) {
     if (!isRegularFile(abs)) {
       fail(errors, 'LINK', relFromRoot(root, abs), 'file', 'ожидался обычный файл');
       continue;
     }
-    const text = readText(abs);
     const rel = relFromRoot(root, abs);
-    const links = extractLinks(text);
-    for (const link of links) {
-      if (link.empty) {
-        fail(errors, 'LINK', rel, link.missingRef || '()', 'пустое или неразрешённое назначение ссылки');
-        continue;
-      }
+    const absReal = safeRealpath(abs);
+    if (!absReal || !isInside(root, absReal)) {
+      fail(errors, 'LINK', rel, 'file', 'симлинк выходит за корень скилла');
+      continue;
+    }
+    const doc = store.getDoc(absReal);
+    for (const link of doc.links) {
       const classified = classifyDest(link.dest);
       if (classified.type === 'empty') {
         fail(errors, 'LINK', rel, '()', 'пустое назначение ссылки');
@@ -787,47 +715,63 @@ function checkLinksAndNavigation(root, graph, errors) {
       if (classified.type === 'mailto' || classified.type === 'anchor') continue;
       const target = resolveLocalTarget({ root, fromFile: abs, dest: classified.dest, errors, category: 'LINK' });
       if (!target || link.kind !== 'link') continue;
-      if (path.resolve(abs) === path.resolve(readmePath) && isInside(notesDir, target)) {
-        readmeCards.add(toPosix(path.relative(notesDir, target)));
+      if (readmeValid && absReal === readmeReal && realNotesDir && isInside(realNotesDir, target)) {
+        readmeCards.add(toPosix(path.relative(realNotesDir, target)));
       }
-      if (isInside(notesDir, abs) && isInside(patternsDir, target)) {
-        reachablePatterns.add(toPosix(path.relative(patternsDir, target)));
+      if (realNotesDir && isInside(realNotesDir, absReal) && realPatternsDir && isInside(realPatternsDir, target)) {
+        reachablePatterns.add(toPosix(path.relative(realPatternsDir, target)));
       }
     }
   }
 
-  const notesOnDisk = listMarkdown(notesDir);
+  const notesOnDisk = realNotesDir ? listMarkdown(realNotesDir) : [];
   for (const name of notesOnDisk) {
     if (!readmeCards.has(name)) {
       fail(errors, 'NAV', `references/notes/${name}`, name, 'карточка не связана прямой ссылкой из README');
     }
   }
 
-  const patternsOnDisk = listMarkdown(patternsDir);
+  const patternsOnDisk = realPatternsDir ? listMarkdown(realPatternsDir) : [];
   for (const name of patternsOnDisk) {
-    const abs = path.join(patternsDir, name);
-    if (!isRegularFile(abs)) {
-      fail(errors, 'NAV', `references/patterns/${name}`, name, 'ожидался обычный файл');
+    const abs = path.join(realPatternsDir, name);
+    const rel = `references/patterns/${name}`;
+    const real = safeRealpath(abs);
+    if (!real || !isInside(root, real)) {
+      fail(errors, 'NAV', rel, name, 'симлинк выходит за корень скилла');
       continue;
     }
-    const text = readText(abs);
-    const rel = `references/patterns/${name}`;
+    if (!isRegularFile(real)) {
+      fail(errors, 'NAV', rel, name, 'ожидался обычный файл');
+      continue;
+    }
     if (!reachablePatterns.has(name)) {
       fail(errors, 'NAV', rel, name, 'паттерн недостижим по навигационной ссылке из карточки');
     }
-    const https = extractLinks(text).filter((link) => {
-      if (link.kind !== 'link' || link.empty) return false;
-      return classifyDest(link.dest).type === 'http' && !hasWhitespace(link.dest);
+    const doc = store.getDoc(real);
+    const https = doc.links.filter((link) => {
+      if (link.kind !== 'link') return false;
+      return classifyDest(link.dest).type === 'http' && validateHttpUrlReason(link.dest) === null;
     });
     if (https.length === 0) {
       fail(errors, 'NAV', rel, name, 'нет навигационной HTTP(S) ссылки на внешний материал');
     }
   }
 
-  return { cardLinks, readmeCards };
+  return { readmeCards };
 }
 
-function checkWebhookRoute(root, graph, errors) {
+function localNavigationTargets(root, fromFile, doc) {
+  return doc.links
+    .filter((link) => link.kind === 'link')
+    .map((link) => {
+      const classified = classifyDest(link.dest);
+      if (classified.type !== 'local' && classified.type !== 'anchor') return null;
+      return resolveLocalTarget({ root, fromFile, dest: classified.dest, errors: [], category: 'WEBHOOK' });
+    })
+    .filter(Boolean);
+}
+
+function checkWebhookRoute(root, graph, store, errors) {
   if (!graph || !isPlainObject(graph.topics) || !Object.hasOwn(graph.topics, WEBHOOK_TOPIC)) {
     fail(errors, 'WEBHOOK', 'references/graph.json', WEBHOOK_TOPIC, 'нет темы маршрута повторного вебхука');
     return;
@@ -849,22 +793,22 @@ function checkWebhookRoute(root, graph, errors) {
   const noteAbs = path.resolve(root, 'references', note);
   const noteReal = safeRealpath(noteAbs);
   const realNotes = safeRealpath(notesRoot);
-  if (!containedRealDir(root, notesRoot) || !noteReal || !realNotes || !isInside(root, noteReal) || !isInside(realNotes, noteReal) || !isRegularFile(noteReal)) {
+  if (
+    !containedRealDir(root, notesRoot) ||
+    !noteReal ||
+    !realNotes ||
+    !isInside(root, noteReal) ||
+    !isInside(realNotes, noteReal) ||
+    !isRegularFile(noteReal)
+  ) {
     fail(errors, 'WEBHOOK', topic.note, WEBHOOK_TOPIC, 'карточка маршрута отсутствует');
     return;
   }
+
   const readmePath = path.join(root, 'README.md');
-  const readmeTargets = isRegularFile(readmePath)
-    ? extractLinks(readText(readmePath))
-      .filter((link) => link.kind === 'link' && !link.empty)
-      .map((link) => resolveLocalTarget({
-        root,
-        fromFile: readmePath,
-        dest: classifyDest(link.dest).type === 'local' || classifyDest(link.dest).type === 'anchor' ? link.dest : '',
-        errors: [],
-        category: 'WEBHOOK',
-      }))
-      .filter(Boolean)
+  const readmeReal = isRegularFile(readmePath) ? safeRealpath(readmePath) : null;
+  const readmeTargets = readmeReal && isInside(root, readmeReal)
+    ? localNavigationTargets(root, readmeReal, store.getDoc(readmeReal))
     : [];
   if (!readmeTargets.includes(noteReal)) {
     fail(errors, 'WEBHOOK', 'README.md', topic.note, 'README не ссылается на карточку маршрута');
@@ -872,29 +816,22 @@ function checkWebhookRoute(root, graph, errors) {
 
   const patternAbs = path.join(root, 'references', 'patterns', WEBHOOK_PATTERN);
   const patternReal = isRegularFile(patternAbs) ? safeRealpath(patternAbs) : null;
-  const cardLinks = extractLinks(readText(noteReal)).filter((link) => link.kind === 'link' && !link.empty);
-  const cardTargets = cardLinks
-    .map((link) => {
-      const classified = classifyDest(link.dest);
-      if (classified.type !== 'local' && classified.type !== 'anchor') return null;
-      return resolveLocalTarget({ root, fromFile: noteReal, dest: classified.dest, errors: [], category: 'WEBHOOK' });
-    })
-    .filter(Boolean);
-  if (!patternReal || !cardTargets.includes(patternReal)) {
+  const cardTargets = localNavigationTargets(root, noteReal, store.getDoc(noteReal));
+  if (!patternReal || !isInside(root, patternReal) || !cardTargets.includes(patternReal)) {
     fail(errors, 'WEBHOOK', relFromRoot(root, noteReal), WEBHOOK_PATTERN, 'карточка не ссылается на паттерн inbox');
     return;
   }
 
-  const patternText = readText(patternReal);
-  const section = findConstraintSection(patternText);
-  if (!section || !meaningfulText(section.body)) {
+  const patternDoc = store.getDoc(patternReal);
+  const section = patternDoc.headings.find((heading) => CONSTRAINT_HEADING.test(heading.title));
+  if (!section || !section.proseText) {
     fail(errors, 'WEBHOOK', `references/patterns/${WEBHOOK_PATTERN}`, 'constraint', 'нет содержательного раздела ограничений');
   }
 
   const source = isPlainObject(graph.sources) ? graph.sources[WEBHOOK_SOURCE] : null;
   const expected = source && typeof source.url === 'string' ? source.url : null;
-  const navUrls = extractLinks(patternText)
-    .filter((link) => link.kind === 'link' && !link.empty && classifyDest(link.dest).type === 'http')
+  const navUrls = patternDoc.links
+    .filter((link) => link.kind === 'link' && classifyDest(link.dest).type === 'http')
     .map((link) => link.dest);
   if (!expected || !navUrls.includes(expected)) {
     fail(errors, 'WEBHOOK', `references/patterns/${WEBHOOK_PATTERN}`, WEBHOOK_SOURCE, 'первоисточник паттерна не совпадает с URL источника графа');
@@ -904,11 +841,12 @@ function checkWebhookRoute(root, graph, errors) {
 export function validateSkill(root) {
   const errors = [];
   const realRoot = fs.realpathSync(root);
-  checkSkill(realRoot, errors);
+  const store = createDocumentStore(realRoot);
+  checkSkill(realRoot, store, errors);
   const graph = loadGraph(realRoot, errors);
-  if (graph) checkGraph(realRoot, graph, errors);
-  checkLinksAndNavigation(realRoot, graph, errors);
-  if (graph) checkWebhookRoute(realRoot, graph, errors);
+  if (graph) checkGraph(realRoot, graph, store, errors);
+  checkLinksAndNavigation(realRoot, store, errors);
+  if (graph) checkWebhookRoute(realRoot, graph, store, errors);
   return { ok: errors.length === 0, errors };
 }
 
