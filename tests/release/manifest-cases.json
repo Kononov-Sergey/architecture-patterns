@@ -1,0 +1,19 @@
+{"valid": {
+  "schema": 1, "release": "1.0.0", "minNode": "20.19.0",
+  "sources": [{
+    "id": "demo-src", "owner": "Example", "license": "MIT",
+    "origin": "https://example.invalid/demo", "url": "https://example.invalid/demo/1.0.0/demo.md",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "version": "1.0.0",
+    "update": "pinned-revision", "distribution": "repack", "bytes": 5,
+    "sha256": "eb9c26baee47f19e4993a77bca936d0ff09e355a82d3db79bf154ebff1a80604"
+  }],
+  "profile": {"planning": [], "review": [], "roles": ["demo-reviewer"], "ci": [], "templates": ["demo"]},
+  "components": [{
+    "id": "demo", "kind": "template", "version": "1.0.0", "source": "demo-src",
+    "sourceDir": ".", "requires": [], "validator": null,
+    "files": [{
+      "path": "demo.md", "slot": "templates", "bytes": 5, "mode": "0600",
+      "sha256": "eb9c26baee47f19e4993a77bca936d0ff09e355a82d3db79bf154ebff1a80604"
+    }]
+  }]
+}, "invalidJson": ["{\"id\":1,\"id\":2}", "{\"value\":NaN}"]}

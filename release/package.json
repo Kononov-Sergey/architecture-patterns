@@ -1,0 +1,66 @@
+{
+  "name": "k-skills",
+  "version": "0.0.0-preview.1",
+  "private": true,
+  "type": "module",
+  "os": [
+    "linux"
+  ],
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "files": [
+    "manifest.json",
+    "external/sources.json",
+    "validators/check.mjs",
+    "skills/architecture-patterns/",
+    "skills/babysit-pr/",
+    "skills/backend-arch-brief/",
+    "skills/catch-up/",
+    "skills/code-review-and-quality/",
+    "skills/codebase-design/",
+    "skills/diagnosing-bugs/",
+    "skills/domain-modeling/",
+    "skills/file-pr/",
+    "skills/frontend-design/",
+    "skills/full-prepare/",
+    "skills/full-send/",
+    "skills/full-stop/",
+    "skills/improve-codebase-architecture/",
+    "skills/incremental-implementation/",
+    "skills/interview-me/",
+    "skills/leaving-pr-comments/",
+    "skills/planning-and-task-breakdown/",
+    "skills/ponytail/",
+    "skills/ponytail-audit/",
+    "skills/ponytail-debt/",
+    "skills/ponytail-gain/",
+    "skills/ponytail-help/",
+    "skills/ponytail-review/",
+    "skills/preferred-models/",
+    "skills/prisma-cli/",
+    "skills/prisma-client-api/",
+    "skills/prototype/",
+    "skills/retro/",
+    "skills/security-and-hardening/",
+    "skills/sol-loop/",
+    "skills/spec-driven-development/",
+    "skills/supabase-postgres-best-practices/",
+    "skills/tanstack-form/",
+    "skills/tanstack-query/",
+    "skills/tanstack-router/",
+    "skills/teach/",
+    "skills/telegram-bot-builder/",
+    "skills/test-driven-development/",
+    "skills/using-agent-skills/",
+    "skills/vitest/",
+    "skills/writing-for-agents/",
+    "skills/ww/"
+  ],
+  "dependencies": {
+    "markdown-it": "15.2.0"
+  },
+  "bundleDependencies": [
+    "markdown-it"
+  ]
+}

@@ -1,0 +1,2730 @@
+{
+  "schema": 1,
+  "release": "0.0.0-preview.1",
+  "minNode": "20.19.0",
+  "sources": [
+    {
+      "id": "k-skills-bundled",
+      "owner": null,
+      "license": null,
+      "origin": null,
+      "url": null,
+      "revision": null,
+      "version": "0.0.0-preview.1",
+      "bytes": null,
+      "sha256": null,
+      "update": "release-package",
+      "distribution": "repack"
+    },
+    {
+      "id": "external-obsidian-cli",
+      "owner": null,
+      "license": null,
+      "origin": "https://github.com/pablo-mano/Obsidian-CLI-skill",
+      "url": null,
+      "revision": "d7782314eadfa12483434fd0c28f8743fe24b060",
+      "version": null,
+      "bytes": null,
+      "sha256": null,
+      "update": "pinned-revision",
+      "distribution": "external"
+    },
+    {
+      "id": "external-openrouter-models",
+      "owner": null,
+      "license": null,
+      "origin": "https://github.com/OpenRouterTeam/skills",
+      "url": null,
+      "revision": "8df47ee76b2c3ff06ab8c7828d1d47a62e05872d",
+      "version": null,
+      "bytes": null,
+      "sha256": null,
+      "update": "pinned-revision",
+      "distribution": "external"
+    },
+    {
+      "id": "external-openrouter-typescript-sdk",
+      "owner": null,
+      "license": null,
+      "origin": "https://github.com/OpenRouterTeam/skills",
+      "url": null,
+      "revision": "8df47ee76b2c3ff06ab8c7828d1d47a62e05872d",
+      "version": null,
+      "bytes": null,
+      "sha256": null,
+      "update": "pinned-revision",
+      "distribution": "external"
+    }
+  ],
+  "profile": {
+    "planning": [],
+    "review": [],
+    "roles": [],
+    "ci": [],
+    "templates": []
+  },
+  "components": [
+    {
+      "id": "architecture-patterns",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/architecture-patterns",
+      "requires": [],
+      "validator": "architecture-patterns",
+      "files": [
+        {
+          "path": "README.md",
+          "slot": "skills",
+          "bytes": 10545,
+          "sha256": "9d9be1a918fc8b5e6baf9bdc490069331614f72f8e4881a4550e6b4c55301a1c",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 1649,
+          "sha256": "3b5817fdda3cea85e065973ad9eac2c32fc59d89eb790c9b5d493eef7c5b1893",
+          "mode": "0600"
+        },
+        {
+          "path": "assets/icon.svg",
+          "slot": "skills",
+          "bytes": 303,
+          "sha256": "ec78bb7690569e28427050d426bdff8d5c26488e0eb331e60a34df0aeb121c51",
+          "mode": "0600"
+        },
+        {
+          "path": "references/books.md",
+          "slot": "skills",
+          "bytes": 1617,
+          "sha256": "d1ed483686e8f45f5778d967de5a4143301056f1003029afcd07862ccb520dac",
+          "mode": "0600"
+        },
+        {
+          "path": "references/graph.json",
+          "slot": "skills",
+          "bytes": 13983,
+          "sha256": "fc8a1a2d112cf1011ad1d21e6898079fa7591e4be7ac29c711090348104f87ba",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/api-errors.md",
+          "slot": "skills",
+          "bytes": 417,
+          "sha256": "d314ffca9609d2d7cac95ae2df0f2235507122708c12ee4e869431cfcbae6de6",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/async-http.md",
+          "slot": "skills",
+          "bytes": 401,
+          "sha256": "bfa0b70e4d2acc9bd8935e615c28b3af71c52a7dc4e7e30f932fce5bc0e9b0f3",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/background-queues.md",
+          "slot": "skills",
+          "bytes": 867,
+          "sha256": "8a7517156bc549f4c377b2cfc7828c2c3a45265f60fb74193d28acd410c4fad2",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/caching.md",
+          "slot": "skills",
+          "bytes": 785,
+          "sha256": "4e65e37db9fbc5833c99eecf6b94ea790400e44500bebe16646c068d596a64a7",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/concurrency.md",
+          "slot": "skills",
+          "bytes": 1582,
+          "sha256": "996ef2ab6d22c25b153061f47a8b4fbbde64cf2c2df90d8ce18e5ff50118efcb",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/conditional-updates.md",
+          "slot": "skills",
+          "bytes": 699,
+          "sha256": "6dc428628d383a009589f4ed15220383453d531985ab8d9933a23ed3e1d296f1",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/contract-evolution.md",
+          "slot": "skills",
+          "bytes": 1040,
+          "sha256": "385d22fa55449c821a373522b6d35b76498ec4e652e1c25b7064c0c12c020bd8",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/cross-service-reads.md",
+          "slot": "skills",
+          "bytes": 956,
+          "sha256": "171932e1c3d85d4caeacd35e050a418f6488e34c79382abacabe49edd2d73686",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/cross-service-workflows.md",
+          "slot": "skills",
+          "bytes": 473,
+          "sha256": "d1f876c5e55120ea86b194c19f060078da4c9038fb890de9b451f4245d176b11",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/data-recovery.md",
+          "slot": "skills",
+          "bytes": 733,
+          "sha256": "0d0ebd513bdaf8f301cea59197daa1d4a1e59f40bdbce0dece4f8ab3ca528d1b",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/database-invariants.md",
+          "slot": "skills",
+          "bytes": 788,
+          "sha256": "c50e78df11c2ab4c33abadb9fe23b081b9e393a5ce181c9b42f5727950aebb47",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/delivery.md",
+          "slot": "skills",
+          "bytes": 1384,
+          "sha256": "2548e4887061c900d8ddd0601bf054e9477fdcb39192df0661f5ae55a82427f7",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/dependency-isolation.md",
+          "slot": "skills",
+          "bytes": 1314,
+          "sha256": "4b8e93fb4e692edf175b38ed1ce369e17312491f7288fcced8bfa2f13cbfbd78",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/domain-logic.md",
+          "slot": "skills",
+          "bytes": 1168,
+          "sha256": "54e1b7d4a32ef98c53060b0e162d561221f32017030a759027a40595cd1582e3",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/duplicate-integrations.md",
+          "slot": "skills",
+          "bytes": 1460,
+          "sha256": "8a5f8d228c8f48852ca92d3892dfc6754329c065fb0b3c551dc2002830d0ef36",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/event-ordering.md",
+          "slot": "skills",
+          "bytes": 814,
+          "sha256": "561dc601a92b4da07de51c7c32acbad46eda40c471b4d419d9db46ff927d1c67",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/http.md",
+          "slot": "skills",
+          "bytes": 1159,
+          "sha256": "3b2a29824408a55e1dbcce790d630b2393a47b45ee6ac946c82e8225e51e7625",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/late-stream-events.md",
+          "slot": "skills",
+          "bytes": 592,
+          "sha256": "729939bde7f8010d681cbca4f143efb98948d7418ebd0c025f3b98f2f07157e5",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/leader-election.md",
+          "slot": "skills",
+          "bytes": 597,
+          "sha256": "ad227618924aa2219713fb97d1e558cbf509110f79aca5b2d960b65802cdd31e",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/observability.md",
+          "slot": "skills",
+          "bytes": 614,
+          "sha256": "a0d099c5bc31e6747e2deddd4519dbed52cb3cfe0e237d7b8858881686993777",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/overload.md",
+          "slot": "skills",
+          "bytes": 1103,
+          "sha256": "10af81ce8e554dc28b694079d7b8934e82b6e03b4d30fd15098718517c16e186",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/pagination.md",
+          "slot": "skills",
+          "bytes": 458,
+          "sha256": "18ef68eb5890f123f84475e4c1863eae3df09cb9ba449b6e522587f81c5c56ee",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/partition-hotspots.md",
+          "slot": "skills",
+          "bytes": 935,
+          "sha256": "e1765424472b0a4bad029cc3bd9569e8155df8b999273b59678311a42ee692cf",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/persistence.md",
+          "slot": "skills",
+          "bytes": 958,
+          "sha256": "43d378bc9b7db4f319fe752e26631d60e21d5cee1dff8a06ccea4daaf68aba4b",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/query-performance.md",
+          "slot": "skills",
+          "bytes": 979,
+          "sha256": "357bf5ac616cf07adc031b69bf4a0904a2de17bc84b2ef3d32cff6cb23bad990",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/replica-reads.md",
+          "slot": "skills",
+          "bytes": 448,
+          "sha256": "e65b44c2fb38ca2280c1fd8fa88f58d41fe8b51275df457a9b2f78804081b27b",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/resource-access.md",
+          "slot": "skills",
+          "bytes": 878,
+          "sha256": "55bffedb30d0bbb8d7402a4eefca648be7000220a31571bb3cdf09b9561ad57f",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/rolling-changes.md",
+          "slot": "skills",
+          "bytes": 700,
+          "sha256": "703cbd1e7319df8e7ac09050ac55db243822cdf99163fd7ecb63e6e929677e5b",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/sessions.md",
+          "slot": "skills",
+          "bytes": 858,
+          "sha256": "95fbb82f74aa274aa9ec3d58e4f2c8fe9e09783568c01bd3ed58720b36029e7f",
+          "mode": "0600"
+        },
+        {
+          "path": "references/notes/untrusted-input.md",
+          "slot": "skills",
+          "bytes": 872,
+          "sha256": "e7d0cdfe5e55f603262289e983e70dfa372b730e559f65fc358f4aee3a1c1573",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/api-composition.md",
+          "slot": "skills",
+          "bytes": 857,
+          "sha256": "402b0bff49704e0b2e7edcd02c36ec0ffe15b27f5a0b2226d990184e4467cb2e",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/async-request-reply.md",
+          "slot": "skills",
+          "bytes": 1078,
+          "sha256": "d033ec93b9931d112adfbd8913b8841979b0366e9d622b24e71e5e467f65ab6e",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/atomic-upsert.md",
+          "slot": "skills",
+          "bytes": 863,
+          "sha256": "d485dffd90266ed9c4f6ee3b66e9bb74b8003a4c28b21719e2921e52ac4d2a9f",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/batch-loading.md",
+          "slot": "skills",
+          "bytes": 950,
+          "sha256": "a3b18dd1553f6dfaded5acc463f47665e716b91ed605a575e48fd1c8e7e188d6",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/bulkhead.md",
+          "slot": "skills",
+          "bytes": 867,
+          "sha256": "eef3cd77c72db33bb1e14af9899d9b1b37165f07cf0f0bfa21a19b0b84f9e6bc",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/cache-aside.md",
+          "slot": "skills",
+          "bytes": 1010,
+          "sha256": "101425fe6dfd02a27ad086e7384fb6ea943a3e78ad4b6e859f61b7b28e789ade",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/circuit-breaker.md",
+          "slot": "skills",
+          "bytes": 1007,
+          "sha256": "4bcc7a8b1066d8f9703c8f8b876c4b5c96624d0808920d26ff16d4dab76b4711",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/consistent-hashing.md",
+          "slot": "skills",
+          "bytes": 1063,
+          "sha256": "d80e9951b526249f782cc3a13fc78b2a5f9651e728bd7385abb64d364bc410c4",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/consumer-driven-contract.md",
+          "slot": "skills",
+          "bytes": 1084,
+          "sha256": "3036b4c5ad4fea4f78b070470c663ce7796ea9324e420eecd63d9d1fbf91557a",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/cqrs-read-model.md",
+          "slot": "skills",
+          "bytes": 1151,
+          "sha256": "8632ab7aeecdccf05d0d6403939e3214d777a04db7f8a2116751496a140e25c3",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/csrf-protection.md",
+          "slot": "skills",
+          "bytes": 1128,
+          "sha256": "9bd5dd7872a146cb14d991207630ce608b80df7aab2304ebe5b644172a2a99bc",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/data-mapper.md",
+          "slot": "skills",
+          "bytes": 874,
+          "sha256": "516cbdb1fa8a52ca741fe37ae70282ea29f585edf82562c5e8009786862bc41f",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/database-constraints.md",
+          "slot": "skills",
+          "bytes": 904,
+          "sha256": "698421eb3934e8bcb7b9e00bd00db0ecc202576d13e307fa21c916eb39421df9",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/deadline-retry-budget.md",
+          "slot": "skills",
+          "bytes": 1228,
+          "sha256": "d87b426addeacfc954ba86554bd3334238e1b605cf931af100505baf72f8bc52",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/domain-model.md",
+          "slot": "skills",
+          "bytes": 909,
+          "sha256": "680aeae829caddd53a24a9f6efa516780eacc3ab5e9521f532a02ea8f9922144",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/event-time-windows.md",
+          "slot": "skills",
+          "bytes": 1104,
+          "sha256": "277e8f61c80400e7efaf2d5f0ca16c24553b81ed152edb2763a8ab2de68d6b53",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/expand-migrate-contract.md",
+          "slot": "skills",
+          "bytes": 1000,
+          "sha256": "5206f3a998b4035e0fec6a965510f6825e6fa3b207db770f9801fda2769f7aec",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/file-upload-boundary.md",
+          "slot": "skills",
+          "bytes": 1039,
+          "sha256": "0cd42fc2dafdc7db4ace0178fd1cd472941494baf71191e24c1d0d0112674a37",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/http-caching.md",
+          "slot": "skills",
+          "bytes": 991,
+          "sha256": "512bd7005d4ec7819c801be694239e247ec6c110bab3197e70ad2a1ba204de77",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/http-conditional-update.md",
+          "slot": "skills",
+          "bytes": 924,
+          "sha256": "6a66f7ae144a75c26ee9a924c103271f07e83550272415952c931af0a7a8e427",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/http-idempotency.md",
+          "slot": "skills",
+          "bytes": 1449,
+          "sha256": "f26a445a272a0425bb2f059e01c9bb3e6d2076f468933d21ca4af7ec6c029a50",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/idempotency-key-contract.md",
+          "slot": "skills",
+          "bytes": 1504,
+          "sha256": "6eae731fa6c645a6e02ee3284de45c7409d16c59b26f0fe1941786f15643cdd7",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/idempotent-receiver.md",
+          "slot": "skills",
+          "bytes": 1802,
+          "sha256": "4babffbe37702ebedcc428fb060adaf3ba2e95460677c5fb09a879678a590ca3",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/identity-map.md",
+          "slot": "skills",
+          "bytes": 887,
+          "sha256": "efe142fa0dc09741d6540b602ddbb82dace0cbef4c48e465cf6d070591a58abe",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/input-boundaries.md",
+          "slot": "skills",
+          "bytes": 1262,
+          "sha256": "11f8d29ffb9615acc974f49bba2abec97b4dce086f63b53c0c1b3b7fd3916bb1",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/load-shedding.md",
+          "slot": "skills",
+          "bytes": 1188,
+          "sha256": "e1b0c4d99276fb47187e2856174e3e2326e3aff86db8f01d1c0ad5cab64c92ca",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/object-authorization.md",
+          "slot": "skills",
+          "bytes": 1075,
+          "sha256": "a8dea2fd0a6501ee5bb7a1cc967acb16ac65bed67f75dacbdaac3a76fb8bcdcc",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/optimistic-offline-lock.md",
+          "slot": "skills",
+          "bytes": 1109,
+          "sha256": "ac80f390f747688017d10b5b7319ec91b9253a0301dbd81506afacf2c731a47d",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/pagination-strategies.md",
+          "slot": "skills",
+          "bytes": 1292,
+          "sha256": "636437437603713f26706bd6101aa09883df5b92693fa1d1e5e68b88d89d4f64",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/partition-ordering.md",
+          "slot": "skills",
+          "bytes": 1088,
+          "sha256": "414729a201cf63df8810b4444f2543da5887bea5793f05dc9488ac64391a3a2a",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/pessimistic-offline-lock.md",
+          "slot": "skills",
+          "bytes": 1351,
+          "sha256": "e3a7f53b945ef527f84ad9f6a9c5a41975e6fa53877fefa932db4cd949ab56c0",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/point-in-time-recovery.md",
+          "slot": "skills",
+          "bytes": 978,
+          "sha256": "269e30009d04961ec5b7ecbf6e2d484a7bda23733f5d1879f0ccdee996d87d19",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/problem-details.md",
+          "slot": "skills",
+          "bytes": 1003,
+          "sha256": "6dd0dfa8a9b81e7791c3816f5e8725c92d586b436cf9744e49ebde3064600746",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/projection-replay.md",
+          "slot": "skills",
+          "bytes": 1070,
+          "sha256": "6a6ab7f088537e2c0860a59ce552ab2b18dae6f14cf5fff5e738ef250af52218",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/query-plans.md",
+          "slot": "skills",
+          "bytes": 966,
+          "sha256": "d287ff3a36bd36fafa1d15fcc3cc333341ff5a503e1b109e39f6f93606f196d5",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/queue-ack-dlq.md",
+          "slot": "skills",
+          "bytes": 1798,
+          "sha256": "7495945a7e615617198bffc05c8c0fb5b82235798edb374f4542fa07ff1b1419",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/queue-load-leveling.md",
+          "slot": "skills",
+          "bytes": 1231,
+          "sha256": "1c015af8ff4be7b124a2741fa6fce350580034e5768d61ea0de43edc9b4c6107",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/raft-consensus.md",
+          "slot": "skills",
+          "bytes": 1207,
+          "sha256": "8f3b2f597f456cb34ee64babd6f04a1ff6002e92b2ca5cad4552e7db93c940f7",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/read-your-writes.md",
+          "slot": "skills",
+          "bytes": 975,
+          "sha256": "88e7b2ceaa941fcdb43c2de5754549b285fd24733c7ce7ad9d9257e5192f4433",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/recovery-objectives.md",
+          "slot": "skills",
+          "bytes": 1482,
+          "sha256": "32016551c958181ed889a7a2fb3bf6fe65a379f94079cfd00aa29d5db12182c9",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/repository.md",
+          "slot": "skills",
+          "bytes": 862,
+          "sha256": "af60425f0403a50a76e3a38c4249d38c2ab05f150981ffec6a5ea490e87d6438",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/retry-backoff-jitter.md",
+          "slot": "skills",
+          "bytes": 1076,
+          "sha256": "06ea2630cb1b633c0c390f93ce0aaef955dac90e3a7612fc5976812f21be6fb3",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/row-level-security.md",
+          "slot": "skills",
+          "bytes": 958,
+          "sha256": "eb153c2738874350671798f1b5fa3a0786e626ec86941b3ec5e6dae8f05f9233",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/saga.md",
+          "slot": "skills",
+          "bytes": 1043,
+          "sha256": "34fb311b662a170a9c1f8faa503b9e845b8247ebafd6d18a44a196fa822545af",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/schema-compatibility.md",
+          "slot": "skills",
+          "bytes": 1336,
+          "sha256": "e6e56413e41fca222b2d82ca6b3251f670d6a0aa130c0b552e072c2f820a04da",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/serializable.md",
+          "slot": "skills",
+          "bytes": 1506,
+          "sha256": "93470c7bb65063bbae3afd9bf17530bac1b8b3603f533ae2bab03bb7d2fb5bcf",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/service-layer.md",
+          "slot": "skills",
+          "bytes": 892,
+          "sha256": "27c4e239a8873370cccae4985afd1fc6f22aeb0602ac17330b927e3e066a3a23",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/session-lifecycle.md",
+          "slot": "skills",
+          "bytes": 1121,
+          "sha256": "6b215b8a263eab746a62e299f7840c5a0ad98ec3631cedd0ec18268c4f723881",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/shard-key.md",
+          "slot": "skills",
+          "bytes": 1109,
+          "sha256": "c1cd8b23a4c436b3181604d473b2d1a051f3bfa88784ce7fa01848d4a55b4e3a",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/telemetry-signals.md",
+          "slot": "skills",
+          "bytes": 1184,
+          "sha256": "cc787bdd58a042c5e392af9f3c297ae432e2e1259d09e561216e9b92b969d593",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/transaction-script.md",
+          "slot": "skills",
+          "bytes": 833,
+          "sha256": "063f4405f6bc696916c935c24b90ec828a97032e0ec5528aed94d10e19248e39",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/transactional-outbox.md",
+          "slot": "skills",
+          "bytes": 1152,
+          "sha256": "3080f1babfc756975430b097d75ad1d200806173e4c2ead91b525abec524210f",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/unit-of-work.md",
+          "slot": "skills",
+          "bytes": 1210,
+          "sha256": "042d61eb998e682dc1ca96ae6bebe9f9fddee53d66619cc4c9ba43a5f7300b83",
+          "mode": "0600"
+        },
+        {
+          "path": "references/patterns/webhook-inbox.md",
+          "slot": "skills",
+          "bytes": 2761,
+          "sha256": "6ae5be5f7e4173ca8ffd724675c16a4d8348a2ec63fb957181edea56b7eac14a",
+          "mode": "0600"
+        },
+        {
+          "path": "references/primary-sources.md",
+          "slot": "skills",
+          "bytes": 3559,
+          "sha256": "a52142a747ddc8a5fcffe7deefe7dc00f59d85995ad5719f088a0a94720ed199",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "babysit-pr",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/babysit-pr",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "8095f9a9f97d074131f6a2ce09b952d12c18b36f09f4e5df0517c4e64e82c851",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 5301,
+          "sha256": "1a5f4c09c5fffab30034f1807a097005a20149dbbdb856af9d3e58b6fe4e013a",
+          "mode": "0600"
+        },
+        {
+          "path": "scripts/pr-wait",
+          "slot": "skills",
+          "bytes": 24724,
+          "sha256": "90393f85b95b78bff1b039744bdfb09dc88ff2b430e1c3df687ee6f449c97214",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "backend-arch-brief",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/backend-arch-brief",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 6955,
+          "sha256": "559232817b9bd53fb7a80ff0b6083c142e8ae8003909fa98e0137bd6c1cb7377",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "catch-up",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/catch-up",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "8095f9a9f97d074131f6a2ce09b952d12c18b36f09f4e5df0517c4e64e82c851",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 2873,
+          "sha256": "cd019f02e7d23f73e25d094dc97e10171f19f23b62fe8947d357080f53254638",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "code-review-and-quality",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/code-review-and-quality",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 21238,
+          "sha256": "f53488ab474535cee4f5f2a607e1078503c65b8d93d79fdb2c827362286cf4e6",
+          "mode": "0600"
+        },
+        {
+          "path": "references/shared/performance-checklist.md",
+          "slot": "skills",
+          "bytes": 13292,
+          "sha256": "ce946457d4a502846e781a2747cf6af50bcc79b1957a66dc024f50557e8982e1",
+          "mode": "0600"
+        },
+        {
+          "path": "references/shared/security-checklist.md",
+          "slot": "skills",
+          "bytes": 15224,
+          "sha256": "f3b3c226fad0c11df5c2e4f658c045064954ced9b5dca460ea92a0c33babf8d0",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "codebase-design",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/codebase-design",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "DEEPENING.md",
+          "slot": "skills",
+          "bytes": 2553,
+          "sha256": "f3dd099ce99289bd213914d8ee3e2429b78309c3957ca4583f7659551b1d53c1",
+          "mode": "0600"
+        },
+        {
+          "path": "DESIGN-IT-TWICE.md",
+          "slot": "skills",
+          "bytes": 2665,
+          "sha256": "52b52e75655a27aea59c6966b410bac82448968ad46ef1ebb9f07c274e3ae010",
+          "mode": "0600"
+        },
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 6446,
+          "sha256": "2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 102,
+          "sha256": "edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "diagnosing-bugs",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/diagnosing-bugs",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 8684,
+          "sha256": "1e657257e98b9d0326a3384b40dddee72c7962bb0705c16ac304d66b0dec4b3d",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 103,
+          "sha256": "3e430dbe4334a87597488c060cb3dc3786bb00c9182877d6f5ec41f62490e90b",
+          "mode": "0600"
+        },
+        {
+          "path": "scripts/hitl-loop.template.sh",
+          "slot": "skills",
+          "bytes": 1316,
+          "sha256": "35103539fc36873eea36074769ad454f9379d6fc8b2dc0e26ce987fd3bfe5503",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "domain-modeling",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/domain-modeling",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "ADR-FORMAT.md",
+          "slot": "skills",
+          "bytes": 2733,
+          "sha256": "944c92aa790e8fbdc9199640b170979abb8a34ba8d0fe18c2a01a63bce140ca0",
+          "mode": "0600"
+        },
+        {
+          "path": "GLOSSARY-FORMAT.md",
+          "slot": "skills",
+          "bytes": 2300,
+          "sha256": "21dcc40cdec8e151a829b98ab1517c1867bc444e3665134a98c6983411996801",
+          "mode": "0600"
+        },
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 3346,
+          "sha256": "7b925d7b1e341a2eeae33ad68a8a8c0ab889a38ddd22a7598e4c240e5a7556a3",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 101,
+          "sha256": "f6bf2aa996c6e6f53fdd0708e18a0d16a56aed8322cca59fedbe3c0d2c75f06b",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "file-pr",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/file-pr",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "8095f9a9f97d074131f6a2ce09b952d12c18b36f09f4e5df0517c4e64e82c851",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 3911,
+          "sha256": "86878583fae6e80f3a131bd185899eee7fe24dba622663e67f152fab442183e5",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "frontend-design",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/frontend-design",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE.txt",
+          "slot": "skills",
+          "bytes": 699,
+          "sha256": "dc4d7516259349c3bea620eadf1aad1ccd76a082d0142907662f4b158c545866",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 6748,
+          "sha256": "fbefc57502ede44af983a84e193120e44c060756120e9a8b0805752ba9f7f641",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "full-prepare",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/full-prepare",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 13006,
+          "sha256": "6e09b2eadafe779ef9ab63d48c97443a5c36faabb32474e4eabd8134f7923e3d",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 188,
+          "sha256": "4dc4487d3dcf7eb2970d45227faa892d1ea86c22b7dd1fe70e16cc448cfaafdb",
+          "mode": "0600"
+        },
+        {
+          "path": "references/need-user.md",
+          "slot": "skills",
+          "bytes": 3352,
+          "sha256": "fd04c5dbcb0ab66a4bcef9beb90e7ee14828c2dc1405b04b7e3d87ccb8e31911",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "full-send",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/full-send",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "8095f9a9f97d074131f6a2ce09b952d12c18b36f09f4e5df0517c4e64e82c851",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 9754,
+          "sha256": "99d2b7d7d54e6a0cd695ad986f1d59d14c746966e6b3b33968befceff9a6e7a9",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 208,
+          "sha256": "9fc152916baf7d0ee62872f8f906905f3862aef3d9f28b2c4115fb8ead901312",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "full-stop",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/full-stop",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "8095f9a9f97d074131f6a2ce09b952d12c18b36f09f4e5df0517c4e64e82c851",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 2401,
+          "sha256": "56dcfdd3092e63770fc5f9af953ce6d55503f0513b667d5f0540054b15e79482",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 184,
+          "sha256": "6029e872a883aa06aad3426ab58289df016e4b0d23485719c71152603fec7d35",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "improve-codebase-architecture",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/improve-codebase-architecture",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "HTML-REPORT.md",
+          "slot": "skills",
+          "bytes": 6641,
+          "sha256": "581e8bb5a521e46bbda8ca7e19b15948bed882187108092ebb90c62513b77528",
+          "mode": "0600"
+        },
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 6128,
+          "sha256": "b592b672812aebd340793e431db6146a96ca5f0146098c2663ec1c9fdb0d953c",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 166,
+          "sha256": "c8cb20f68ebf0edb4e497bc11ae5fcaa196004e661cd189015b04f4109ced7f1",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "incremental-implementation",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/incremental-implementation",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 9051,
+          "sha256": "97abe55144715addbb9d68c5f3c4a139c5d68c4937d4506f7b2b364edb37525a",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "interview-me",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/interview-me",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 14746,
+          "sha256": "8a57d3260f242f40974b436534a13a4b205a06ceaff81a4efcd48dc91112585f",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "leaving-pr-comments",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/leaving-pr-comments",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "8095f9a9f97d074131f6a2ce09b952d12c18b36f09f4e5df0517c4e64e82c851",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 1600,
+          "sha256": "1d110343022d0514c101dd942286cce10d6b9f5bd5b899f5a0530620d34cd295",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 198,
+          "sha256": "f89fa0d9ae1c3e973b3e9ecb50549faee62fd1a0e59973bade68802c74183fdb",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "planning-and-task-breakdown",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/planning-and-task-breakdown",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 10565,
+          "sha256": "e6ef7ef8b2855bce56ca379717b1b853ec921965589bde373c01697dd9eb879d",
+          "mode": "0600"
+        },
+        {
+          "path": "references/shared/definition-of-done.md",
+          "slot": "skills",
+          "bytes": 3798,
+          "sha256": "d1c75d2ae65d2c7a9cd01f93fa8de63e00e75f2fe5d08be224d576157054dcee",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "ponytail-audit",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/ponytail-audit",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1071,
+          "sha256": "fb1bc6909ac3ef82d5c22106e32ef682b0cff66788fa915fb9b53b15c9d2f3ab",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 5194,
+          "sha256": "504c09772cc7ffea098067948b496723c9c81623b32a4d0cc2e28ef95b3ccd46",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "ponytail-debt",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/ponytail-debt",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1071,
+          "sha256": "fb1bc6909ac3ef82d5c22106e32ef682b0cff66788fa915fb9b53b15c9d2f3ab",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 1799,
+          "sha256": "8dcea18db455f12df2ed774e21b860d3826ea846622d8825d2cc6548f2e0adea",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "ponytail-gain",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/ponytail-gain",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1071,
+          "sha256": "fb1bc6909ac3ef82d5c22106e32ef682b0cff66788fa915fb9b53b15c9d2f3ab",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 2194,
+          "sha256": "c6ef9a27cd81a9ff3a1cc7935343ee8e4ffd66b3f7d2b4b4c548fb8dd50e35c5",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "ponytail-help",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/ponytail-help",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1071,
+          "sha256": "fb1bc6909ac3ef82d5c22106e32ef682b0cff66788fa915fb9b53b15c9d2f3ab",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 3218,
+          "sha256": "673abeb4ce6a1214ab75481c70e1203b0f2ac56d956b00699ad7b207457ee8a1",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "ponytail-review",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/ponytail-review",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1071,
+          "sha256": "fb1bc6909ac3ef82d5c22106e32ef682b0cff66788fa915fb9b53b15c9d2f3ab",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 4917,
+          "sha256": "330df1b42ef319061b8fcd8c1aeac8168a9610494ce9f7d9ce6fd38a0c9fd9c8",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "ponytail",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/ponytail",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1071,
+          "sha256": "fb1bc6909ac3ef82d5c22106e32ef682b0cff66788fa915fb9b53b15c9d2f3ab",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 3298,
+          "sha256": "e1adf368150645d3a24f7845e156a833a00c74bc9a22454bf989fb3ddff16acd",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "preferred-models",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/preferred-models",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 6640,
+          "sha256": "a241c284666a85c17930dbd4f3aa283bff912d2052a6760f13bc39bb2a26e176",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "prisma-cli",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/prisma-cli",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1063,
+          "sha256": "03b4d243884e832289d7306e3bcc725ce5095834cc91e0be2b46f178eaafd973",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 7584,
+          "sha256": "502b3d73748230bbbf693c8b1637ea550c65460cb69bd411a73683208628718a",
+          "mode": "0600"
+        },
+        {
+          "path": "references/agent-safety.md",
+          "slot": "skills",
+          "bytes": 1084,
+          "sha256": "66f06b408c2d4a7d0e950a4dd23565c0227f58acd80751f18d7dfbffc9685526",
+          "mode": "0600"
+        },
+        {
+          "path": "references/complete.md",
+          "slot": "skills",
+          "bytes": 652,
+          "sha256": "75c24fbd44500c356998d57215ebdf4ba593a5cb90c2df6fea8c688a4901a056",
+          "mode": "0600"
+        },
+        {
+          "path": "references/db-execute.md",
+          "slot": "skills",
+          "bytes": 1836,
+          "sha256": "2cd76d47f204a71c635154400617bc94bf014e588e8ff506f2a095f9f6b0e253",
+          "mode": "0600"
+        },
+        {
+          "path": "references/db-pull.md",
+          "slot": "skills",
+          "bytes": 3574,
+          "sha256": "3c446ef9f3e76ee471ab2384cde7998fdaff86b8efa42378ef8cc585deddedd9",
+          "mode": "0600"
+        },
+        {
+          "path": "references/db-push.md",
+          "slot": "skills",
+          "bytes": 2988,
+          "sha256": "30f023fb538c6627a35cd387f80429fe2497e224fd031b320cc96d96abd0c0bb",
+          "mode": "0600"
+        },
+        {
+          "path": "references/db-seed.md",
+          "slot": "skills",
+          "bytes": 3323,
+          "sha256": "c86060e141749e46a490b42f8bf6cb6f3abfb1394b71e72d1581b4735f0102bb",
+          "mode": "0600"
+        },
+        {
+          "path": "references/debug.md",
+          "slot": "skills",
+          "bytes": 1062,
+          "sha256": "14f7d956ebd86b874f9bea051c07f828bab8ac1020cd440eb8ec89cf64dffdd6",
+          "mode": "0600"
+        },
+        {
+          "path": "references/dev.md",
+          "slot": "skills",
+          "bytes": 2660,
+          "sha256": "0a8f2f499128d12ca73fca5719efd6834d1645509b061a8a737981709ac5b9a6",
+          "mode": "0600"
+        },
+        {
+          "path": "references/format.md",
+          "slot": "skills",
+          "bytes": 1061,
+          "sha256": "9943b440cf4d576b552e1732e296482d761e2c0ae1e7456b97630add2918a05f",
+          "mode": "0600"
+        },
+        {
+          "path": "references/generate.md",
+          "slot": "skills",
+          "bytes": 3508,
+          "sha256": "85c801290339e9ad1aa110cc9879abbfab31e998536c14ae8c810ab4cfdf6b9b",
+          "mode": "0600"
+        },
+        {
+          "path": "references/init.md",
+          "slot": "skills",
+          "bytes": 3245,
+          "sha256": "edd87b6701170e55a62490418d0423104d0600af1ffd285d506ca68ae1549d7e",
+          "mode": "0600"
+        },
+        {
+          "path": "references/mcp.md",
+          "slot": "skills",
+          "bytes": 1236,
+          "sha256": "97e8339e7451bd62c5a0b69b3d4c04fbc46d3c2677be5a99577a3250aa55ef69",
+          "mode": "0600"
+        },
+        {
+          "path": "references/migrate-deploy.md",
+          "slot": "skills",
+          "bytes": 2634,
+          "sha256": "d927bd9ac9b9f7232bd8dc9fb887d44653af5fd499bc9ee0f1da1f079e58bb1a",
+          "mode": "0600"
+        },
+        {
+          "path": "references/migrate-dev.md",
+          "slot": "skills",
+          "bytes": 3136,
+          "sha256": "804fe7e60e3b315376bf70293ef2fb0be46a250f6187fb3f19ed00a91dd28fb2",
+          "mode": "0600"
+        },
+        {
+          "path": "references/migrate-diff.md",
+          "slot": "skills",
+          "bytes": 2088,
+          "sha256": "daf77c34fdac2d578c0de12d385468255878fd7f0b473473de8ee0e4cff0991c",
+          "mode": "0600"
+        },
+        {
+          "path": "references/migrate-reset.md",
+          "slot": "skills",
+          "bytes": 1732,
+          "sha256": "ae05eff0b9ac4531af88a5e0d69bee81a1d9ffcd67d3fb49800d8491a8b93a24",
+          "mode": "0600"
+        },
+        {
+          "path": "references/migrate-resolve.md",
+          "slot": "skills",
+          "bytes": 1671,
+          "sha256": "9fc77c20ce9954ee7dfc9a2b4dc0c0c53d0bb6212b0d4c10e8f3f22c3ab0e9e1",
+          "mode": "0600"
+        },
+        {
+          "path": "references/migrate-status.md",
+          "slot": "skills",
+          "bytes": 1520,
+          "sha256": "bacd09ee8be1957e66c1d56c07f4eca4a08533bed9c37994ffd00ec6c5a88730",
+          "mode": "0600"
+        },
+        {
+          "path": "references/studio.md",
+          "slot": "skills",
+          "bytes": 2668,
+          "sha256": "2354f79d63c0734e13170ae3e59b47da1d8f5a363ff2af2194cda2da0b5b39d2",
+          "mode": "0600"
+        },
+        {
+          "path": "references/validate.md",
+          "slot": "skills",
+          "bytes": 883,
+          "sha256": "27d9262345daad8c07293927a524c11bb0b9bf9dd58cd94728c7c38c65e7726f",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "prisma-client-api",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/prisma-client-api",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1063,
+          "sha256": "03b4d243884e832289d7306e3bcc725ce5095834cc91e0be2b46f178eaafd973",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 6346,
+          "sha256": "d033821313dc64b2b7dee120c6904b7d4457813e3b9c82d9584f7dee74baabe4",
+          "mode": "0600"
+        },
+        {
+          "path": "references/client-methods.md",
+          "slot": "skills",
+          "bytes": 4027,
+          "sha256": "2113d60e37017220395b59adbe244d6f157235041301ac47193eaa5a90881c7f",
+          "mode": "0600"
+        },
+        {
+          "path": "references/constructor.md",
+          "slot": "skills",
+          "bytes": 4909,
+          "sha256": "90be727e5ec7142c2e9ee4c8d40d9683b6fc8ce29061bb52feb0058c944e1c61",
+          "mode": "0600"
+        },
+        {
+          "path": "references/filters.md",
+          "slot": "skills",
+          "bytes": 3454,
+          "sha256": "704f555798265451f86d4a1e96569bb132f9cbccdad678ee346d0f4f3eb56f35",
+          "mode": "0600"
+        },
+        {
+          "path": "references/model-queries.md",
+          "slot": "skills",
+          "bytes": 4770,
+          "sha256": "86c23f822803e6e250bd8c9de214fd1724d7847a9ee4f1798a6e253d7aadd63f",
+          "mode": "0600"
+        },
+        {
+          "path": "references/query-options.md",
+          "slot": "skills",
+          "bytes": 4047,
+          "sha256": "18044ee8cc142f73dcfce4f667ff51acf678cb7584823dcc49e97e080c78d490",
+          "mode": "0600"
+        },
+        {
+          "path": "references/raw-queries.md",
+          "slot": "skills",
+          "bytes": 4361,
+          "sha256": "105c1358ecfa60c9aec09a9a6db868fe113d1e2f3e3ce7ccbbbdfa5cb46adf38",
+          "mode": "0600"
+        },
+        {
+          "path": "references/relations.md",
+          "slot": "skills",
+          "bytes": 4435,
+          "sha256": "f6a7b701d823b125e6208e4baadacc3209b068a5c770fbed3d7b60bb7a92df49",
+          "mode": "0600"
+        },
+        {
+          "path": "references/transactions.md",
+          "slot": "skills",
+          "bytes": 3816,
+          "sha256": "831f91e8ecd9c0e2e2ce8ac61fac55dbbcfb58a979c45cb081afb97f201f1e44",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "prototype",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/prototype",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+          "mode": "0600"
+        },
+        {
+          "path": "LOGIC.md",
+          "slot": "skills",
+          "bytes": 5663,
+          "sha256": "f697c3f53540145ad7e67fbff89038f9e8b9bc8ef3aa39ac3e359544104a219e",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 2835,
+          "sha256": "5f98eeefb7f341e1f29eb6a345b81165de81eb61c90166ff4eb45b294f61a826",
+          "mode": "0600"
+        },
+        {
+          "path": "UI.md",
+          "slot": "skills",
+          "bytes": 6741,
+          "sha256": "149009070b762fafe0a299105d6497c67c2fee4cdd2f4c00b1c06bbe64ab47fe",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 100,
+          "sha256": "5af65e43ab41a350436697b81e27b7f848d36782043b73c322bb2c9fa9cc55dc",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "retro",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/retro",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 4598,
+          "sha256": "39b7d68fff98e1c4c2fbcb8de67b3be7dfca50267104416991aba1176b11e4b3",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 146,
+          "sha256": "cb6fb9d7e6b4be5975f41f6def1dd00a1255bad5d9b02696b124c924a8b8745c",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "security-and-hardening",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/security-and-hardening",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 17104,
+          "sha256": "e75786d55398276cbb19a60a63a196035595a949fcd44fa8a9b5ed48b6a93ef0",
+          "mode": "0600"
+        },
+        {
+          "path": "references/hardening-patterns.md",
+          "slot": "skills",
+          "bytes": 13322,
+          "sha256": "d141edcdbd40afbcc03117c4c9ab8e86e7380306beb419e3ae7e0f1716993ee6",
+          "mode": "0600"
+        },
+        {
+          "path": "references/shared/security-checklist.md",
+          "slot": "skills",
+          "bytes": 15224,
+          "sha256": "f3b3c226fad0c11df5c2e4f658c045064954ced9b5dca460ea92a0c33babf8d0",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "sol-loop",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/sol-loop",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "8095f9a9f97d074131f6a2ce09b952d12c18b36f09f4e5df0517c4e64e82c851",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 7581,
+          "sha256": "ea0b1ea05897fce8d805811bb3103d3a359ea84b020ab3cface727137e2c1d03",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "spec-driven-development",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/spec-driven-development",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 12790,
+          "sha256": "1d35251e5d2af9bb2f0331293f298293694719fc998ddca12d9ce83066c8d236",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "supabase-postgres-best-practices",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/supabase-postgres-best-practices",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "CHANGELOG.md",
+          "slot": "skills",
+          "bytes": 5684,
+          "sha256": "751ad110037c85d400018c9894716a04fa46357ff55c22b1169b280752e19e88",
+          "mode": "0600"
+        },
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1065,
+          "sha256": "b65e575eb4f04a13c187d64e958321298e2ab84d67aa8428819f362056ba292c",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 2556,
+          "sha256": "f0d8008b0e46edae4b3d02117b2564760091f4e12bb034b821398119c0e12e94",
+          "mode": "0600"
+        },
+        {
+          "path": "references/_contributing.md",
+          "slot": "skills",
+          "bytes": 4112,
+          "sha256": "86875605262a8bb8a286c719ff2ad678bf52b359d25a7cf7650587f5e59ce0a9",
+          "mode": "0600"
+        },
+        {
+          "path": "references/_sections.md",
+          "slot": "skills",
+          "bytes": 1682,
+          "sha256": "c9e992612b422c7122de0b7542ebc2450db283edaab08cfe86c6d657fcccccd5",
+          "mode": "0600"
+        },
+        {
+          "path": "references/_template.md",
+          "slot": "skills",
+          "bytes": 1040,
+          "sha256": "6299954250f212caabe339d752c3e5313a8e07d1a182a4e4b425baee91df1bd2",
+          "mode": "0600"
+        },
+        {
+          "path": "references/advanced-full-text-search.md",
+          "slot": "skills",
+          "bytes": 1468,
+          "sha256": "40c2606bbb4c4dce31308f201b24cc7f58c7df05b1d9c6856fe2b888d3b7cf28",
+          "mode": "0600"
+        },
+        {
+          "path": "references/advanced-jsonb-indexing.md",
+          "slot": "skills",
+          "bytes": 1444,
+          "sha256": "24cacf6a8bc35901dd566d24502ce8e57f810a5c196b897e61d52726e521d106",
+          "mode": "0600"
+        },
+        {
+          "path": "references/conn-idle-timeout.md",
+          "slot": "skills",
+          "bytes": 1282,
+          "sha256": "630588902c00fcec59a5988cc5d042f76dcf2c923a535abfd8c47dca205eaed5",
+          "mode": "0600"
+        },
+        {
+          "path": "references/conn-limits.md",
+          "slot": "skills",
+          "bytes": 1325,
+          "sha256": "11b2a67a7c7679cbbc5d807bbb17e69c98484a581d0c8b929c03408f412b81b2",
+          "mode": "0600"
+        },
+        {
+          "path": "references/conn-pooling.md",
+          "slot": "skills",
+          "bytes": 1382,
+          "sha256": "88cf086bf98ba865d2e9d0579974e1366b14157619d6a93e7da77be91084e4a5",
+          "mode": "0600"
+        },
+        {
+          "path": "references/conn-prepared-statements.md",
+          "slot": "skills",
+          "bytes": 1529,
+          "sha256": "174e9332fe3dda5c99b2b00159fb1915ae36c00bab3a7882c14e73e4344e946e",
+          "mode": "0600"
+        },
+        {
+          "path": "references/data-batch-inserts.md",
+          "slot": "skills",
+          "bytes": 1287,
+          "sha256": "531933b82d6a622d0fae29e0ea80be6fe5d78655adf2804c271ea84a1930de37",
+          "mode": "0600"
+        },
+        {
+          "path": "references/data-n-plus-one.md",
+          "slot": "skills",
+          "bytes": 1361,
+          "sha256": "21a44905e5b16a42741892ec34bb1bfef124d049b140a76934a9acd0f46f5fc2",
+          "mode": "0600"
+        },
+        {
+          "path": "references/data-pagination.md",
+          "slot": "skills",
+          "bytes": 1358,
+          "sha256": "73c9fa10a3d439bedea0e11b640bd25bf30dd50f0d9006cf85baf7c3151543fa",
+          "mode": "0600"
+        },
+        {
+          "path": "references/data-upsert.md",
+          "slot": "skills",
+          "bytes": 1390,
+          "sha256": "2612af83b20a2701dde30ef1f8d7efd26b7e9eef84717226b8f038a2d2150ff7",
+          "mode": "0600"
+        },
+        {
+          "path": "references/lock-advisory.md",
+          "slot": "skills",
+          "bytes": 1531,
+          "sha256": "c88d259dbf81c3771438f59a165f7eab8acd09999dd370bdf807521c73f35aab",
+          "mode": "0600"
+        },
+        {
+          "path": "references/lock-deadlock-prevention.md",
+          "slot": "skills",
+          "bytes": 1855,
+          "sha256": "09aee46f51d7178c8e55fe056cd5a94a64ba2c122fe418e6900cd99f297b2347",
+          "mode": "0600"
+        },
+        {
+          "path": "references/lock-short-transactions.md",
+          "slot": "skills",
+          "bytes": 1350,
+          "sha256": "5aa7f61095916986d39644b446cdbcd2bacca7ef698a3bb50b3f82dd60207602",
+          "mode": "0600"
+        },
+        {
+          "path": "references/lock-skip-locked.md",
+          "slot": "skills",
+          "bytes": 1353,
+          "sha256": "6c45077f430f29cd9cd8f448c94d578e827e7bd023fcdaf717a756acb116fa4b",
+          "mode": "0600"
+        },
+        {
+          "path": "references/monitor-explain-analyze.md",
+          "slot": "skills",
+          "bytes": 1441,
+          "sha256": "4cb67ffbf8e57f2e5b380b0beb4242528b513723ce314a2c2ffcf083bd4203d7",
+          "mode": "0600"
+        },
+        {
+          "path": "references/monitor-pg-stat-statements.md",
+          "slot": "skills",
+          "bytes": 1418,
+          "sha256": "89dca99d4e894fcbdcac136be7ad9fbc03d1342904f065c1b198dc9cf495f098",
+          "mode": "0600"
+        },
+        {
+          "path": "references/monitor-vacuum-analyze.md",
+          "slot": "skills",
+          "bytes": 1506,
+          "sha256": "2892272011710eb49b3f185ec12f15ce9ce4c365792c672f6e2a9c90da426a1a",
+          "mode": "0600"
+        },
+        {
+          "path": "references/query-composite-indexes.md",
+          "slot": "skills",
+          "bytes": 1454,
+          "sha256": "73e42424e671f0266e74fdb220db3196790f69fb43e2b19c7b9483eb4971b554",
+          "mode": "0600"
+        },
+        {
+          "path": "references/query-covering-indexes.md",
+          "slot": "skills",
+          "bytes": 1287,
+          "sha256": "daf2a7f0477fb7357b62b5fb5b185b1995a77a186347e45cb780e25e7a7589b6",
+          "mode": "0600"
+        },
+        {
+          "path": "references/query-index-types.md",
+          "slot": "skills",
+          "bytes": 1521,
+          "sha256": "472a74f22c2df203bd0154999b3a5a0187cca2ab3d9a3978e305bb7c32f1a282",
+          "mode": "0600"
+        },
+        {
+          "path": "references/query-missing-indexes.md",
+          "slot": "skills",
+          "bytes": 1218,
+          "sha256": "91ad8b0ff4365704b4830a7f077c6f140f7140fd5d3ce5cd0b92b160cf9e25f1",
+          "mode": "0600"
+        },
+        {
+          "path": "references/query-partial-indexes.md",
+          "slot": "skills",
+          "bytes": 1347,
+          "sha256": "6448982bc8558c6555284958edc331b29239c6a0130e6b4501dd6d4da607a6dd",
+          "mode": "0600"
+        },
+        {
+          "path": "references/schema-constraints.md",
+          "slot": "skills",
+          "bytes": 1880,
+          "sha256": "90e8efda3e9e81095e642911ad4aae2809d160f29414338fa997253238f510f8",
+          "mode": "0600"
+        },
+        {
+          "path": "references/schema-data-types.md",
+          "slot": "skills",
+          "bytes": 1453,
+          "sha256": "e01b58c14c7f3f65d8ead580b9a4fcf70b83baaab0f9a5f83c569c9fd113e8c8",
+          "mode": "0600"
+        },
+        {
+          "path": "references/schema-foreign-key-indexes.md",
+          "slot": "skills",
+          "bytes": 1679,
+          "sha256": "7587713d12a65a212365459b3d39e4717d8a79e4073b10bd62f1054d8192c0dd",
+          "mode": "0600"
+        },
+        {
+          "path": "references/schema-lowercase-identifiers.md",
+          "slot": "skills",
+          "bytes": 1728,
+          "sha256": "4bc80f70865f2390872591f326c8a6be6456a0aeb5a7e5a2475d7cd9d43059ab",
+          "mode": "0600"
+        },
+        {
+          "path": "references/schema-partitioning.md",
+          "slot": "skills",
+          "bytes": 1548,
+          "sha256": "541e13fbeaf4bb1485c9059d4c9417dbdb766cf16f4237cd63a04ada7ec45b90",
+          "mode": "0600"
+        },
+        {
+          "path": "references/schema-primary-keys.md",
+          "slot": "skills",
+          "bytes": 1821,
+          "sha256": "3c8beabef82066f9a0838b926da0885117fd2d9a263aaf84cb5ca9e5f0d400e9",
+          "mode": "0600"
+        },
+        {
+          "path": "references/security-privileges.md",
+          "slot": "skills",
+          "bytes": 1566,
+          "sha256": "095909274a4fb43df785d7144cf674eeb40284d2d45628f14af4108737b93663",
+          "mode": "0600"
+        },
+        {
+          "path": "references/security-rls-basics.md",
+          "slot": "skills",
+          "bytes": 1372,
+          "sha256": "e04dd1a3a382aafdaaa73fe9f7976352acdde6e90c2a2470d281b94d4f44b096",
+          "mode": "0600"
+        },
+        {
+          "path": "references/security-rls-performance.md",
+          "slot": "skills",
+          "bytes": 2103,
+          "sha256": "2e1faeca7d5746e246b1c78f9492fe2a9cfa41c4d7fa1e23c402d58fa18ea014",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "tanstack-form",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/tanstack-form",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1072,
+          "sha256": "8782408b6671146305142f2460ecb80d20f8ae1dd9bc1db1c48e835ae6585b0d",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 10182,
+          "sha256": "3ae4c7b901210b6dd06d1210d7c255f6895044b991e8bc2a6aaaeb564ef72762",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "tanstack-query",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/tanstack-query",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1072,
+          "sha256": "8782408b6671146305142f2460ecb80d20f8ae1dd9bc1db1c48e835ae6585b0d",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 2483,
+          "sha256": "a6cbd62322e73b34a2e4682fa21c1feae2ca2fddf5c1e6a76ab20fa3dcc654d0",
+          "mode": "0600"
+        },
+        {
+          "path": "references/full-reference.md",
+          "slot": "skills",
+          "bytes": 21699,
+          "sha256": "813406a8fa5928e1a4796653937b413871d952c6f4b77d386fdda163548d7797",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "tanstack-router",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/tanstack-router",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1072,
+          "sha256": "8782408b6671146305142f2460ecb80d20f8ae1dd9bc1db1c48e835ae6585b0d",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 2309,
+          "sha256": "f0018a968ea4b796f97b75048a6133365e82374707cadec8d1fa6a54f3b4edc2",
+          "mode": "0600"
+        },
+        {
+          "path": "references/full-reference.md",
+          "slot": "skills",
+          "bytes": 17509,
+          "sha256": "085fa7cfcd144e2639c6de5cb794ce105aad19b435f84577c28cebe38c7d452d",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "teach",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/teach",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "GLOSSARY-FORMAT.md",
+          "slot": "skills",
+          "bytes": 2122,
+          "sha256": "9b99859ec28437668130d8f2ce5a342938970f8a1ed4fd38c3eab4f4b5fff210",
+          "mode": "0600"
+        },
+        {
+          "path": "LEARNING-RECORD-FORMAT.md",
+          "slot": "skills",
+          "bytes": 2747,
+          "sha256": "701fa34b6748aa89e6c960ffb815257f481a7d77fb2900f9028f7edf3fdd6052",
+          "mode": "0600"
+        },
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+          "mode": "0600"
+        },
+        {
+          "path": "MISSION-FORMAT.md",
+          "slot": "skills",
+          "bytes": 1540,
+          "sha256": "8cacbb3c0644d3ae0ea4965564797099401a6930a23f7cf462918576587f2418",
+          "mode": "0600"
+        },
+        {
+          "path": "RESOURCES-FORMAT.md",
+          "slot": "skills",
+          "bytes": 1924,
+          "sha256": "e9cacf34026e11a8d1c8f9de88abe5bcbf654f4ebdb25cae8c0de0d5f48f44ec",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 10036,
+          "sha256": "84d4f40b3423133344acd27b46802d304f610998736b59a9357c333a65f44339",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 139,
+          "sha256": "5856f3ae8aec742f1499c640aecdd5f1d6af5fa210a7c6ec794de8263a6f733f",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "telegram-bot-builder",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/telegram-bot-builder",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "mode": "0600"
+        },
+        {
+          "path": "LICENSE.MIT",
+          "slot": "skills",
+          "bytes": 1073,
+          "sha256": "af98370a7edc0f00ec46979d049517833c9a7fa2ba74e3cf8cc42f7db557299d",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 6201,
+          "sha256": "d23fbbc551e7c5d7cc5d6bda7a65c499ebcfee3f77fdf9c1758bc6f5f69805eb",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "test-driven-development",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/test-driven-development",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 16533,
+          "sha256": "177901257d31920e174a1123bc6593348747be3693155beb70c382017f5213af",
+          "mode": "0600"
+        },
+        {
+          "path": "references/shared/testing-patterns.md",
+          "slot": "skills",
+          "bytes": 7543,
+          "sha256": "8607fda9150f639eae3097d322399e08c5978cce56fe3a3c6291553cb89edf88",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "using-agent-skills",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/using-agent-skills",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 11963,
+          "sha256": "cdea91c57f89a3f666bd925b7cc9728b1712420f7197254b0575a4764f454333",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "vitest",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/vitest",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "GENERATION.md",
+          "slot": "skills",
+          "bytes": 136,
+          "sha256": "23311c1ba3ed0422e7ba071e2dc800f7fd9800c2290292e2fc0079eb0ba02026",
+          "mode": "0600"
+        },
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1102,
+          "sha256": "2a596f697b619094b6f4067936e0f385027a393bce32211383db0478774c1cb2",
+          "mode": "0600"
+        },
+        {
+          "path": "LICENSE.vitest",
+          "slot": "skills",
+          "bytes": 1102,
+          "sha256": "04575fc5bfae19a9b63100f8691f901a2e15a399011ac02db435a9ef27295551",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 3708,
+          "sha256": "d0c470a07b90936ca77fea9fbe25ab657a5bc1f386eb45b18bb70899df7e6baf",
+          "mode": "0600"
+        },
+        {
+          "path": "references/advanced-environments.md",
+          "slot": "skills",
+          "bytes": 4978,
+          "sha256": "962450ab9ba03fa6a6e78c8a0ba9c23bb653abd2722a051ab2da9211ae65710f",
+          "mode": "0600"
+        },
+        {
+          "path": "references/advanced-projects.md",
+          "slot": "skills",
+          "bytes": 7522,
+          "sha256": "fa42c9f3b939db523a9f9b903ad512e53d5b93d6f4635334d02feb57e79fa7f4",
+          "mode": "0600"
+        },
+        {
+          "path": "references/advanced-type-testing.md",
+          "slot": "skills",
+          "bytes": 4709,
+          "sha256": "d0e1907140e99537f7a98eb02d2dd0c65e937b89cec29d9cde38b5c1ac8cc872",
+          "mode": "0600"
+        },
+        {
+          "path": "references/advanced-vi.md",
+          "slot": "skills",
+          "bytes": 5932,
+          "sha256": "efbe89ac0a5acafe1abcfeb98961c2e9a930117fd710915aabadce6fabf22474",
+          "mode": "0600"
+        },
+        {
+          "path": "references/core-cli.md",
+          "slot": "skills",
+          "bytes": 4859,
+          "sha256": "29e592603d45f4c4913dfd5bfd3f1500301e06827bba48e9fb431988ce80f777",
+          "mode": "0600"
+        },
+        {
+          "path": "references/core-config.md",
+          "slot": "skills",
+          "bytes": 6687,
+          "sha256": "336c7e33ef35af0fbe75169af37be12e9a7217d6c7df86dd0053a88222df6afe",
+          "mode": "0600"
+        },
+        {
+          "path": "references/core-describe.md",
+          "slot": "skills",
+          "bytes": 3623,
+          "sha256": "6a5c504fcc9cc11e84ff82580c184773d856754b1785d255b39144826754cdde",
+          "mode": "0600"
+        },
+        {
+          "path": "references/core-expect.md",
+          "slot": "skills",
+          "bytes": 8195,
+          "sha256": "a0b57dd5b463654446f8ac2ddb359448a04988a7e2b0140d04ba2a8fcb4148bf",
+          "mode": "0600"
+        },
+        {
+          "path": "references/core-hooks.md",
+          "slot": "skills",
+          "bytes": 4872,
+          "sha256": "232261e2773d125ad3cefd9ccd1d4045487a8183aef0aca39953b011006f51de",
+          "mode": "0600"
+        },
+        {
+          "path": "references/core-test-api.md",
+          "slot": "skills",
+          "bytes": 5661,
+          "sha256": "5e5003dba6a40581fbb95016dcf1bcece17b15906628187f1f37e0d4829c172f",
+          "mode": "0600"
+        },
+        {
+          "path": "references/features-benchmarking.md",
+          "slot": "skills",
+          "bytes": 3992,
+          "sha256": "05dcfd9ec2fa2b4cac77bb2ab3dcd09e1f22d99041d51554cb78ea0ed43b0f86",
+          "mode": "0600"
+        },
+        {
+          "path": "references/features-concurrency.md",
+          "slot": "skills",
+          "bytes": 4772,
+          "sha256": "eb9e848b974861232c5da6a2dabbc13fa8c2b69f02bef38cf4eab5059e8d9ce6",
+          "mode": "0600"
+        },
+        {
+          "path": "references/features-context.md",
+          "slot": "skills",
+          "bytes": 5413,
+          "sha256": "242496812ec1cadc1c72f32388f787314eea1901b5ca57ad5de6e6cc505adbed",
+          "mode": "0600"
+        },
+        {
+          "path": "references/features-coverage.md",
+          "slot": "skills",
+          "bytes": 5081,
+          "sha256": "5d9636f487ca287f9a094bcabfa132ca9ea267882d7cd83a9abfccdbaa6435f6",
+          "mode": "0600"
+        },
+        {
+          "path": "references/features-filtering.md",
+          "slot": "skills",
+          "bytes": 3885,
+          "sha256": "37c5b36f9eb91065cb48be9ed240c5d4a70977f3cfb803d10d2e79bc9ba2a097",
+          "mode": "0600"
+        },
+        {
+          "path": "references/features-mocking.md",
+          "slot": "skills",
+          "bytes": 8346,
+          "sha256": "44e9d63379ee3f8a8b95b0e6dca08d32ed9a998121223fe733eefbd694319cc4",
+          "mode": "0600"
+        },
+        {
+          "path": "references/features-reporters.md",
+          "slot": "skills",
+          "bytes": 4114,
+          "sha256": "62bbec975ef89f0172e0c6fc39182240c8c5bc2ba3c0f209a1e6ca0432bd326a",
+          "mode": "0600"
+        },
+        {
+          "path": "references/features-snapshots.md",
+          "slot": "skills",
+          "bytes": 5285,
+          "sha256": "da748789650c87086d37b114109ca571ff823302693b28fc413c501eef0c0457",
+          "mode": "0600"
+        },
+        {
+          "path": "references/features-test-tags.md",
+          "slot": "skills",
+          "bytes": 3693,
+          "sha256": "6e39db1a7b622b0f325a5cec0fca1e78aab4ed14b8e1a8dbe0eb396e7a0f642d",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "writing-for-agents",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/writing-for-agents",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL-MECHANICS.md",
+          "slot": "skills",
+          "bytes": 2629,
+          "sha256": "c768e6307c7c10728c401c213f2c4ba71c542127eeb7ad2956aabd15a0fa0059",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 10992,
+          "sha256": "697bd35a85ec341132c6c3194c0ea7a787f3cfdb626809c8e574688a636653d7",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 102,
+          "sha256": "eacb24b2a618cfb81dacb0416f4fdd75ddf3a8060f8ddb99aae1b1e301907e4b",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "ww",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "k-skills-bundled",
+      "sourceDir": "skills/ww",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "LICENSE",
+          "slot": "skills",
+          "bytes": 1068,
+          "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 626,
+          "sha256": "9071c62073609e3e692c2a41d464b322a6d5291725a1e26290f6dfe4a10a0d2b",
+          "mode": "0600"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "slot": "skills",
+          "bytes": 147,
+          "sha256": "4f07601031880da901014e2c3266172d67b8b024e7c62c3a6d4668d9f64a8ac0",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "obsidian-cli",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "external-obsidian-cli",
+      "sourceDir": "skills/obsidian-cli",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 13406,
+          "sha256": "365fc7b94c08bd8873ea7f8a35915c9376e7c90a8be576f7f47144eeb5b25ee2",
+          "mode": "0600"
+        },
+        {
+          "path": "references/command-reference.md",
+          "slot": "skills",
+          "bytes": 21553,
+          "sha256": "504045fabaf1321d1ecaf35f54d89f958543fc14da92af2b392e6e201b5c4b43",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "openrouter-models",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "external-openrouter-models",
+      "sourceDir": "skills/openrouter-models",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "README.md",
+          "slot": "skills",
+          "bytes": 1385,
+          "sha256": "c154a6834e99de568a1a6bd3f73b58958e8af0291f931cb2eab9f1eaee923d73",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 10529,
+          "sha256": "e3d0b75557c7d021326e17e7b8bbfb3dc410b0024e117bb0d531a8c024023ece",
+          "mode": "0600"
+        },
+        {
+          "path": "scripts/compare-models.ts",
+          "slot": "skills",
+          "bytes": 3722,
+          "sha256": "23053f81d22d88fed6c45b9b0aa0185c6600ef36312a5025ee2e9fb8e7a1be01",
+          "mode": "0600"
+        },
+        {
+          "path": "scripts/get-endpoints.ts",
+          "slot": "skills",
+          "bytes": 3391,
+          "sha256": "24c58e910601a6e37fc36e12f082c8c150fed75761b17391485c635f8ed1c8ac",
+          "mode": "0600"
+        },
+        {
+          "path": "scripts/lib.ts",
+          "slot": "skills",
+          "bytes": 2381,
+          "sha256": "f424dc678ea39c5ad1bdaf47a599c63ca0442716d2c67ab97c376f17e0584a91",
+          "mode": "0600"
+        },
+        {
+          "path": "scripts/list-models.ts",
+          "slot": "skills",
+          "bytes": 1280,
+          "sha256": "488aa3bd2df6a3ddf7fbaf2f794fddf70244183696155ab55e479d8a88546431",
+          "mode": "0600"
+        },
+        {
+          "path": "scripts/package-lock.json",
+          "slot": "skills",
+          "bytes": 16400,
+          "sha256": "7bce2b48b2e2f50df4428fd3e13216d76677abb87adfd307660ee14ac3d3e7d1",
+          "mode": "0600"
+        },
+        {
+          "path": "scripts/package.json",
+          "slot": "skills",
+          "bytes": 129,
+          "sha256": "b379c8a7aac89e4c243dcdaea713ed26c23cb40a1f996963018cac58541950d0",
+          "mode": "0600"
+        },
+        {
+          "path": "scripts/resolve-model.ts",
+          "slot": "skills",
+          "bytes": 5018,
+          "sha256": "0985dde4da0a42a6cf8989d5cd7be2b9953c3edf8d923885dc8e20f7636ee9a9",
+          "mode": "0600"
+        },
+        {
+          "path": "scripts/search-models.ts",
+          "slot": "skills",
+          "bytes": 1372,
+          "sha256": "cb57d0cecd0c309a22eba8128d8c057f4f74183a8fff2aac5db8eb5b2dfa6ea8",
+          "mode": "0600"
+        }
+      ]
+    },
+    {
+      "id": "openrouter-typescript-sdk",
+      "kind": "skill",
+      "version": "0.0.0-preview.1",
+      "source": "external-openrouter-typescript-sdk",
+      "sourceDir": "skills/openrouter-typescript-sdk",
+      "requires": [],
+      "validator": null,
+      "files": [
+        {
+          "path": "README.md",
+          "slot": "skills",
+          "bytes": 1884,
+          "sha256": "af672a898f92841fe37d7ffadfc98fd666215db1c82cdb15da3631370719940b",
+          "mode": "0600"
+        },
+        {
+          "path": "SKILL.md",
+          "slot": "skills",
+          "bytes": 2438,
+          "sha256": "8c0ffb814404eaa060169f46bbb332ed2182fa0b90e0e6bd628904530256915a",
+          "mode": "0600"
+        },
+        {
+          "path": "metadata.json",
+          "slot": "skills",
+          "bytes": 1066,
+          "sha256": "1e9ac78055a9cddd38a2329c441718b726704e2dd18eb2b92df04ef8170adaf8",
+          "mode": "0600"
+        },
+        {
+          "path": "references/full-reference.md",
+          "slot": "skills",
+          "bytes": 31278,
+          "sha256": "a37f891099855312ad941fc722ad2ccdf515c0bf4fdf773cd8b13a520f68b1d7",
+          "mode": "0600"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "inputs": {
+    "external/sources.json": "ca848687d679b0bb680b80bbc722a0eb330e8b2cac25612818c13541fa4c19b1",
+    "release/manifest.json": "3105bf5d495c43c3a8aaa4caa299ee61505f33f8bc4712cd1ceca6fe54975e5d",
+    "release/package.json": "7d99ab10bf8109ba3aafe44060961c26cd17dc42e2636030ed021ef56723f332",
+    "validators/check.mjs": "2d6956caefd7a5bac9f1cf901e8259e74b77850d2fea508ce4ad818a7769a671",
+    "validators/package-lock.json": "afdba44c7207e30e88536ed0c6384a75238897ead967bf5aa954341b24f4d7e6",
+    "validators/package.json": "dead4653eb459af0665f290d76f87970af53ac9efb5a894b6dce785410144116"
+  },
+  "dependencies": "07199d7ba444d4ff762fbf6f7b24f530ba1d4513c0f103fa6d58cf42935e1085"
+}
