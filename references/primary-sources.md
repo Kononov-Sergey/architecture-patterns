@@ -14,9 +14,9 @@
 - [Relay Cursor Connections](https://relay.dev/graphql/connections.htm) — контракт курсорной пагинации GraphQL.
 - [Stripe Webhooks](https://docs.stripe.com/webhooks) — подписи, повторы и порядок вебхуков Stripe.
 - [RabbitMQ Documentation](https://www.rabbitmq.com/docs) — подтверждения и маршрутизация необработанных сообщений.
-- [Apache Kafka Documentation](https://kafka.apache.org/documentation/) — партиции, чтение истории и группы потребителей.
-- [Apache Avro Specification](https://avro.apache.org/docs/current/specification/) — совместимость схем писателей и читателей.
-- [Pact Documentation](https://docs.pact.io/) — контракты потребителей.
+- [Apache Kafka 4.4](https://kafka.apache.org/44/) — партиции, чтение истории и группы потребителей.
+- [Apache Avro Specification 1.12.0](https://avro.apache.org/docs/1.12.0/specification/) — совместимость схем писателей и читателей.
+- [Pact: How Pact works](https://docs.pact.io/getting_started/how_pact_works) — контракты потребителей.
 - [OpenTelemetry Signals](https://opentelemetry.io/docs/concepts/signals/) — трассы, метрики, логи и контекст.
 - [Raft](https://raft.github.io/raft.pdf) и [Dynamo](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf) — авторские статьи о консенсусе и распределении данных.
 - [Apache Beam Programming Guide](https://beam.apache.org/documentation/programming-guide/) — окна, время события и поздние данные.
