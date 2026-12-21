@@ -542,6 +542,88 @@ test('review regressions: fifo, comments, shortcuts, nested patterns, urls, yaml
   assert.match(escapeResult.stderr, /notes|симлинк|корень/);
 });
 
+function withoutLiveInboxLink(noteText) {
+  return noteText.replace('[Приём вебхуков через inbox](../patterns/webhook-inbox.md)', 'приём вебхуков через inbox');
+}
+
+function inboxLinks(markdown) {
+  return extractLinks(markdown).filter((link) => link.kind === 'link' && link.dest === '../patterns/webhook-inbox.md');
+}
+
+test('CRLF definition title does not count as a webhook link', (t) => {
+  const markdown = '  [inbox]: ../patterns/transactional-outbox.md "see\r\n  [Приём](../patterns/webhook-inbox.md)"\r\n';
+  assert.equal(inboxLinks(markdown).length, 0);
+  const damaged = withCopy(t, (dir) => {
+    const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
+    write(note, `${withoutLiveInboxLink(read(note))}\n${markdown}`);
+  });
+  const result = runCli({ root: damaged });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /WEBHOOK/);
+});
+
+test('CR definition title does not count as a webhook link', (t) => {
+  const markdown = '  [inbox]: ../patterns/transactional-outbox.md "see\r  [Приём](../patterns/webhook-inbox.md)"\r';
+  assert.equal(inboxLinks(markdown).length, 0);
+  const damaged = withCopy(t, (dir) => {
+    const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
+    write(note, `${withoutLiveInboxLink(read(note))}\n${markdown}`);
+  });
+  const result = runCli({ root: damaged });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /WEBHOOK/);
+});
+
+test('destination on the line after the label does not leak a title link', (t) => {
+  const markdown = '[inbox]:\n../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n';
+  assert.equal(inboxLinks(markdown).length, 0);
+  const damaged = withCopy(t, (dir) => {
+    const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
+    write(note, `${withoutLiveInboxLink(read(note))}\n${markdown}`);
+  });
+  const result = runCli({ root: damaged });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /WEBHOOK/);
+});
+
+test('paragraph continuation keeps a visible inbox link', (t) => {
+  const markdown = 'see the unused title\n[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n';
+  assert.equal(inboxLinks(markdown).length, 1);
+  const kept = withCopy(t, (dir) => {
+    const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
+    write(note, `${withoutLiveInboxLink(read(note))}\n${markdown}`);
+  });
+  assert.equal(runCli({ root: kept }).status, 0, runCli({ root: kept }).stderr);
+
+  const paragraphLink = 'See [Приём](../patterns/webhook-inbox.md) here\n[inbox]: ../patterns/transactional-outbox.md\n';
+  assert.equal(inboxLinks(paragraphLink).length, 1);
+});
+
+test('definition block boundaries keep real links and skip unused titles', (t) => {
+  const headingThenDef = '## Extra\n[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n';
+  assert.equal(inboxLinks(headingThenDef).length, 0);
+
+  const twoDefs = '[other]: ../patterns/other.md\n[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n';
+  assert.equal(inboxLinks(twoDefs).length, 0);
+
+  const blankAfterColon = '[inbox]:\n\n../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n';
+  assert.equal(inboxLinks(blankAfterColon).length, 1);
+
+  const headingDamaged = withCopy(t, (dir) => {
+    const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
+    write(note, `${withoutLiveInboxLink(read(note))}\n${headingThenDef}`);
+  });
+  const headingResult = runCli({ root: headingDamaged });
+  assert.equal(headingResult.status, 1);
+  assert.match(headingResult.stderr, /WEBHOOK/);
+
+  const liveWithCrlf = withCopy(t, (dir) => {
+    const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
+    write(note, `${read(note)}\n\n  [inbox]: ../patterns/transactional-outbox.md "see\r\n  [Приём](../patterns/webhook-inbox.md)"\r\n`);
+  });
+  assert.equal(runCli({ root: liveWithCrlf }).status, 0, runCli({ root: liveWithCrlf }).stderr);
+});
+
 test('independent damages are all reported and original corpus stays intact', (t) => {
   const before = read(path.join(defaultSkillRoot, 'SKILL.md'));
   const copy = withCopy(t, (dir) => {

@@ -295,38 +295,62 @@ function consumeTitle(lines, startLine, startCol) {
   return null;
 }
 
+function finishDefinition(lines, destLine, destPart, label) {
+  const afterDest = destPart.rest;
+  if (/^[ \t]*$/.test(afterDest)) {
+    if (destLine + 1 < lines.length && !isBlankLine(lines[destLine + 1])) {
+      const nextTitle = consumeTitle(lines, destLine + 1, 0);
+      if (nextTitle) return { end: nextTitle.end, label, dest: destPart.dest };
+    }
+    return { end: destLine, label, dest: destPart.dest };
+  }
+  if (!/^[ \t]+/.test(afterDest)) return null;
+  const sameLineTitle = consumeTitle(lines, destLine, lines[destLine].length - afterDest.length);
+  if (!sameLineTitle) return null;
+  return { end: sameLineTitle.end, label, dest: destPart.dest };
+}
+
 function parseLinkDefinition(lines, start) {
   const head = lines[start].match(/^ {0,3}\[([^\]]+)\]:(.*)$/);
   if (!head) return null;
-  const destPart = consumeDestination(head[2]);
-  if (!destPart) return null;
-  const afterDest = destPart.rest;
-  if (/^[ \t]*$/.test(afterDest)) {
-    if (start + 1 < lines.length && !isBlankLine(lines[start + 1])) {
-      const nextTitle = consumeTitle(lines, start + 1, 0);
-      if (nextTitle) return { end: nextTitle.end, label: head[1], dest: destPart.dest };
-    }
-    return { end: start, label: head[1], dest: destPart.dest };
-  }
-  if (!/^[ \t]+/.test(afterDest)) return null;
-  const sameLineTitle = consumeTitle(lines, start, lines[start].length - afterDest.length);
-  if (!sameLineTitle) return null;
-  return { end: sameLineTitle.end, label: head[1], dest: destPart.dest };
+  const sameLineDest = consumeDestination(head[2]);
+  if (sameLineDest) return finishDefinition(lines, start, sameLineDest, head[1]);
+  if (!/^[ \t]*$/.test(head[2])) return null;
+  if (start + 1 >= lines.length || isBlankLine(lines[start + 1])) return null;
+  const nextDest = consumeDestination(lines[start + 1]);
+  if (!nextDest) return null;
+  return finishDefinition(lines, start + 1, nextDest, head[1]);
+}
+
+function isAtxHeading(line) {
+  return /^ {0,3}#{1,6}(?:\s|$)/.test(line);
 }
 
 function collectDefinitions(text) {
   const refs = new Map();
-  const lines = text.split('\n');
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const kept = [];
+  let paragraphOpen = false;
   for (let i = 0; i < lines.length; ) {
-    const parsed = parseLinkDefinition(lines, i);
-    if (!parsed) {
-      kept.push(lines[i]);
+    const line = lines[i];
+    if (isBlankLine(line) || isAtxHeading(line)) {
+      kept.push(line);
+      paragraphOpen = false;
       i += 1;
       continue;
     }
-    refs.set(parsed.label.trim().toLowerCase(), parseDestination(parsed.dest));
-    i = parsed.end + 1;
+    if (!paragraphOpen) {
+      const parsed = parseLinkDefinition(lines, i);
+      if (parsed) {
+        refs.set(parsed.label.trim().toLowerCase(), parseDestination(parsed.dest));
+        i = parsed.end + 1;
+        paragraphOpen = false;
+        continue;
+      }
+    }
+    kept.push(line);
+    paragraphOpen = true;
+    i += 1;
   }
   return { refs, scanText: kept.join('\n') };
 }
