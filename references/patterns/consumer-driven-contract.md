@@ -17,4 +17,5 @@ Provider CI -> проверить реализацию -> применить п�
 
 ## Источники
 
-- [Pact Documentation](https://docs.pact.io/)
+- [Pact: How Pact works](https://docs.pact.io/getting_started/how_pact_works)
+- [Ian Robinson: Consumer-Driven Contracts](https://martinfowler.com/articles/consumerDrivenContracts.html)

@@ -17,4 +17,4 @@ Consumer -> применить по порядку -> сохранить вер�
 
 ## Источники
 
-- [Apache Kafka: Documentation](https://kafka.apache.org/documentation/)
+- [Apache Kafka 4.4: Topics, partitions, and ordering](https://kafka.apache.org/44/getting-started/introduction/#main-concepts-and-terminology)

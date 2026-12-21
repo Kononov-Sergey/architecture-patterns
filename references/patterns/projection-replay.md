@@ -16,5 +16,5 @@
 
 ## Источники
 
-- [Apache Kafka: Documentation](https://kafka.apache.org/documentation/)
+- [Apache Kafka 4.4: Consumer Position](https://kafka.apache.org/44/design/design/#consumer-position)
 - [DDIA](https://dataintensive.net/)

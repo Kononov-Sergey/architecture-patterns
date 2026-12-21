@@ -16,4 +16,4 @@ HTTP и воркер вызывают одну операцию отмены з�
 
 ## Источники
 
-- [Fowler: Service Layer](https://martinfowler.com/eaaCatalog/serviceLayer.html)
+- [Randy Stafford: Service Layer](https://martinfowler.com/eaaCatalog/serviceLayer.html)

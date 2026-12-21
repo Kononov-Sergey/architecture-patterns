@@ -16,4 +16,4 @@
 
 ## Источники
 
-- [Fowler: Repository](https://martinfowler.com/eaaCatalog/repository.html)
+- [Edward Hieatt и Rob Mee: Repository](https://martinfowler.com/eaaCatalog/repository.html)
