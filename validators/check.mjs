@@ -241,20 +241,92 @@ function isEscaped(text, index) {
   return slashes % 2 === 1;
 }
 
+function isBlankLine(line) {
+  return /^\s*$/.test(line);
+}
+
+function consumeDestination(text) {
+  let i = 0;
+  while (text[i] === ' ' || text[i] === '\t') i += 1;
+  if (i >= text.length) return null;
+  if (text[i] === '<') {
+    const end = text.indexOf('>', i + 1);
+    if (end < 0) return null;
+    return { dest: text.slice(i + 1, end), rest: text.slice(end + 1) };
+  }
+  let j = i;
+  while (j < text.length && text[j] !== ' ' && text[j] !== '\t') j += 1;
+  if (j === i) return null;
+  return { dest: text.slice(i, j), rest: text.slice(j) };
+}
+
+function titleCloser(open) {
+  if (open === '"') return '"';
+  if (open === "'") return "'";
+  if (open === '(') return ')';
+  return null;
+}
+
+function consumeTitle(lines, startLine, startCol) {
+  const first = lines[startLine];
+  let col = startCol;
+  while (first[col] === ' ' || first[col] === '\t') col += 1;
+  const closer = titleCloser(first[col]);
+  if (!closer) return null;
+  let lineIndex = startLine;
+  col += 1;
+  while (lineIndex < lines.length) {
+    const line = lines[lineIndex];
+    if (lineIndex > startLine && isBlankLine(line)) return null;
+    while (col < line.length) {
+      if (line[col] === '\\') {
+        col += 2;
+        continue;
+      }
+      if (line[col] === closer) {
+        if (!/^[ \t]*$/.test(line.slice(col + 1))) return null;
+        return { end: lineIndex };
+      }
+      col += 1;
+    }
+    lineIndex += 1;
+    col = 0;
+  }
+  return null;
+}
+
+function parseLinkDefinition(lines, start) {
+  const head = lines[start].match(/^ {0,3}\[([^\]]+)\]:(.*)$/);
+  if (!head) return null;
+  const destPart = consumeDestination(head[2]);
+  if (!destPart) return null;
+  const afterDest = destPart.rest;
+  if (/^[ \t]*$/.test(afterDest)) {
+    if (start + 1 < lines.length && !isBlankLine(lines[start + 1])) {
+      const nextTitle = consumeTitle(lines, start + 1, 0);
+      if (nextTitle) return { end: nextTitle.end, label: head[1], dest: destPart.dest };
+    }
+    return { end: start, label: head[1], dest: destPart.dest };
+  }
+  if (!/^[ \t]+/.test(afterDest)) return null;
+  const sameLineTitle = consumeTitle(lines, start, lines[start].length - afterDest.length);
+  if (!sameLineTitle) return null;
+  return { end: sameLineTitle.end, label: head[1], dest: destPart.dest };
+}
+
 function collectDefinitions(text) {
   const refs = new Map();
   const lines = text.split('\n');
   const kept = [];
-  for (let i = 0; i < lines.length; i += 1) {
-    const match = lines[i].match(/^ {0,3}\[([^\]]+)\]:\s+(\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/);
-    if (!match) {
+  for (let i = 0; i < lines.length; ) {
+    const parsed = parseLinkDefinition(lines, i);
+    if (!parsed) {
       kept.push(lines[i]);
+      i += 1;
       continue;
     }
-    refs.set(match[1].trim().toLowerCase(), parseDestination(match[2]));
-    if (i + 1 < lines.length && /^\s+(?:"[^"]*"|'[^']*'|\([^)]*\))\s*$/.test(lines[i + 1])) {
-      i += 1;
-    }
+    refs.set(parsed.label.trim().toLowerCase(), parseDestination(parsed.dest));
+    i = parsed.end + 1;
   }
   return { refs, scanText: kept.join('\n') };
 }

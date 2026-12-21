@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { extractLinks } from '../validators/check.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = path.join(repoRoot, 'validators', 'check.mjs');
@@ -325,14 +326,17 @@ test('webhook route damages are independent of the delivery path', (t) => {
 
   const fragment = withCopy(t, (dir) => {
     const graph = loadGraph(dir);
-    graph.sources['webhook-inbox'].url = 'https://docs.stripe.com/webhooks';
+    const url = graph.sources['webhook-inbox'].url;
+    graph.sources['webhook-inbox'].url = url.includes('#') ? url.slice(0, url.indexOf('#')) : `${url}#mismatch`;
     saveGraph(dir, graph);
   });
   assert.equal(runCli({ root: fragment }).status, 1);
 
   const reworded = withCopy(t, (dir) => {
     const file = path.join(dir, 'references', 'patterns', 'webhook-inbox.md');
-    write(file, read(file).replace('## Ограничения', '## Caveats and limits').replace('Поставщик может прислать семантический дубль', 'Vendor may send a semantic duplicate'));
+    const before = read(file);
+    write(file, before.replace('## Ограничения', '## Caveats and limits').replace('Поставщик может прислать семантический дубль', 'Vendor may send a semantic duplicate'));
+    assert.notEqual(read(file), before);
   });
   assert.equal(runCli({ root: reworded }).status, 0, runCli({ root: reworded }).stderr);
 });
@@ -390,7 +394,11 @@ test('missing mentioned SKILL file and unknown source fail', (t) => {
 
   const imageSource = withCopy(t, (dir) => {
     const file = path.join(dir, 'references', 'patterns', 'webhook-inbox.md');
-    write(file, read(file).replace('[Stripe: Webhooks](https://docs.stripe.com/webhooks#handle-duplicate-events)', '![Stripe](https://docs.stripe.com/webhooks#handle-duplicate-events)'));
+    const url = loadGraph(dir).sources['webhook-inbox'].url;
+    const before = read(file);
+    const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    write(file, before.replace(new RegExp(`\\[([^\\]]+)\\]\\(${escaped}\\)`, 'g'), `![$1](${url})`));
+    assert.notEqual(read(file), before);
   });
   assert.equal(runCli({ root: imageSource }).status, 1);
 });
@@ -422,10 +430,15 @@ test('review regressions: fifo, comments, shortcuts, nested patterns, urls, yaml
 
   const commented = withCopy(t, (dir) => {
     const file = path.join(dir, 'references', 'patterns', 'webhook-inbox.md');
-    write(file, read(file).replace(
-      '## Ограничения\n\nПоставщик может прислать семантический дубль с другим ID или события в другом порядке. Правило дедупликации зависит от контракта поставщика.\n',
-      '<!--\n## Ограничения\n\nПоставщик может прислать семантический дубль с другим ID или события в другом порядке. Правило дедупликации зависит от контракта поставщика.\n-->\n',
-    ));
+    const before = read(file);
+    const start = before.indexOf('## Ограничения');
+    assert.ok(start >= 0);
+    const rest = before.slice(start);
+    const nextHeading = rest.search(/\n## /);
+    const section = nextHeading >= 0 ? rest.slice(0, nextHeading) : rest;
+    const after = nextHeading >= 0 ? rest.slice(nextHeading) : '';
+    write(file, `${before.slice(0, start)}<!--\n${section}-->\n${after}`);
+    assert.notEqual(read(file), before);
   });
   const commentedResult = runCli({ root: commented });
   assert.equal(commentedResult.status, 1);
@@ -480,6 +493,37 @@ test('review regressions: fifo, comments, shortcuts, nested patterns, urls, yaml
     write(note, `${read(note).replace('[Приём вебхуков через inbox](../patterns/webhook-inbox.md)', 'приём вебхуков через inbox')}\n[inbox]: ../patterns/other.md\n  "see [Приём вебхуков через inbox](../patterns/webhook-inbox.md)"\n`);
   });
   assert.equal(runCli({ root: titledDef }).status, 1);
+
+  const continuedTitles = [
+    {
+      name: 'indented multiline title',
+      markdown: '  [inbox]: ../patterns/transactional-outbox.md "see\n  [Приём](../patterns/webhook-inbox.md)"\n',
+    },
+    {
+      name: 'unindented continuation title',
+      markdown: '[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n',
+    },
+  ];
+  for (const variant of continuedTitles) {
+    const leaked = extractLinks(variant.markdown).filter((link) => link.kind === 'link' && link.dest === '../patterns/webhook-inbox.md');
+    assert.equal(leaked.length, 0, variant.name);
+    const damaged = withCopy(t, (dir) => {
+      const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
+      write(note, `${read(note).replace('[Приём вебхуков через inbox](../patterns/webhook-inbox.md)', 'приём вебхуков через inbox')}\n${variant.markdown}`);
+    });
+    const damagedResult = runCli({ root: damaged });
+    assert.equal(damagedResult.status, 1, variant.name);
+    assert.match(damagedResult.stderr, /WEBHOOK/, variant.name);
+  }
+
+  const realBesideUnused = '[Приём вебхуков через inbox](../patterns/webhook-inbox.md)\n\n[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n';
+  const kept = extractLinks(realBesideUnused).filter((link) => link.kind === 'link' && link.dest === '../patterns/webhook-inbox.md');
+  assert.equal(kept.length, 1);
+  const realLinks = withCopy(t, (dir) => {
+    const note = path.join(dir, 'references', 'notes', 'duplicate-integrations.md');
+    write(note, `${read(note)}\n\n[inbox]: ../patterns/transactional-outbox.md "see\n[Приём](../patterns/webhook-inbox.md)"\n`);
+  });
+  assert.equal(runCli({ root: realLinks }).status, 0, runCli({ root: realLinks }).stderr);
 
   const dbl = withCopy(t, (dir) => {
     write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n\\\\[example](does-not-exist.md)\n`);
