@@ -5,20 +5,68 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { parseMarkdown } from '../validators/check.mjs';
+import { parseMarkdown, resolveSkillRoot } from '../validators/check.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = path.join(repoRoot, 'validators', 'check.mjs');
-const defaultSkillRoot = process.env.ARCHITECTURE_PATTERNS_ROOT
-  ? path.resolve(process.env.ARCHITECTURE_PATTERNS_ROOT)
-  : repoRoot;
+const selected = resolveSkillRoot();
+if (!selected.ok) throw new Error(selected.message);
+const skillRoot = selected.root;
+const isDefault = selected.source === 'default';
+const expectedDefaultRoot = path.resolve(repoRoot, 'skills', 'architecture-patterns');
+const STRIPE_DUP = 'https://docs.stripe.com/webhooks#handle-duplicate-events';
 
-function copyPublicCorpus(sourceRoot = defaultSkillRoot) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'architecture-patterns-'));
+function isInside(parent, child) {
+  const rel = path.relative(parent, child);
+  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+function listPublicTree(root, requireAssets = false) {
+  const real = fs.realpathSync(root);
+  const entries = [];
+  const walk = (rel) => {
+    const abs = path.join(real, rel);
+    const st = fs.lstatSync(abs);
+    const posix = rel.split(path.sep).join('/');
+    if (st.isSymbolicLink()) throw new Error(`symlink rejected: ${posix}`);
+    if (st.isDirectory()) {
+      entries.push({ rel: posix, type: 'dir' });
+      for (const name of fs.readdirSync(abs).sort()) walk(path.join(rel, name));
+      return;
+    }
+    if (!st.isFile()) throw new Error(`special file rejected: ${posix}`);
+    entries.push({ rel: posix, type: 'file' });
+  };
   for (const name of ['SKILL.md', 'README.md']) {
-    fs.copyFileSync(path.join(sourceRoot, name), path.join(dir, name));
+    if (!fs.lstatSync(path.join(real, name)).isFile()) throw new Error(`unsafe file ${name}`);
+    entries.push({ rel: name, type: 'file' });
   }
-  fs.cpSync(path.join(sourceRoot, 'references'), path.join(dir, 'references'), { recursive: true });
+  if (!fs.lstatSync(path.join(real, 'references')).isDirectory()) throw new Error('unsafe directory references');
+  walk('references');
+  try {
+    if (!fs.lstatSync(path.join(real, 'assets')).isDirectory()) throw new Error('unsafe directory assets');
+    walk('assets');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    if (requireAssets) throw new Error('assets missing');
+  }
+  if (requireAssets && !entries.some((entry) => entry.rel === 'assets/icon.svg' && entry.type === 'file')) {
+    throw new Error('assets/icon.svg missing');
+  }
+  return { real, entries };
+}
+
+function copyPublicCorpus(t, sourceRoot = skillRoot) {
+  const { real: source, entries } = listPublicTree(sourceRoot, isDefault);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'architecture-patterns-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of ['SKILL.md', 'README.md']) {
+    fs.copyFileSync(path.join(source, name), path.join(dir, name));
+  }
+  fs.cpSync(path.join(source, 'references'), path.join(dir, 'references'), { recursive: true });
+  if (entries.some((entry) => entry.rel === 'assets')) {
+    fs.cpSync(path.join(source, 'assets'), path.join(dir, 'assets'), { recursive: true });
+  }
   return dir;
 }
 
@@ -41,10 +89,30 @@ function runCli({ entry = cliPath, args = [], cwd = repoRoot, env = {}, root } =
 }
 
 function withCopy(t, mutate) {
-  const dir = copyPublicCorpus();
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const dir = copyPublicCorpus(t);
   if (mutate) mutate(dir);
   return dir;
+}
+
+function safeNotePath(root, note) {
+  if (typeof note !== 'string' || !note.endsWith('.md') || note.includes('?') || note.includes('#') || path.isAbsolute(note)) {
+    throw new Error(`invalid note ${note}`);
+  }
+  const realRoot = fs.realpathSync(root);
+  const notesRoot = fs.realpathSync(path.join(realRoot, 'references', 'notes'));
+  const joined = path.resolve(realRoot, 'references', note);
+  if (!isInside(notesRoot, joined)) throw new Error(`note outside references/notes: ${note}`);
+  const st = fs.lstatSync(joined);
+  if (!st.isFile()) throw new Error(`unsafe note ${note}`);
+  const realFile = fs.realpathSync(joined);
+  if (!isInside(notesRoot, realFile)) throw new Error(`unsafe note ${note}`);
+  return realFile;
+}
+
+const selectedTree = listPublicTree(skillRoot, isDefault);
+const compatTree = isDefault ? listPublicTree(repoRoot, true) : null;
+if (isDefault && selectedTree.real !== fs.realpathSync(expectedDefaultRoot)) {
+  throw new Error(`default root mismatch: ${skillRoot}`);
 }
 
 function read(file) {
@@ -56,7 +124,9 @@ function write(file, text) {
 }
 
 function loadGraph(root) {
-  return JSON.parse(read(path.join(root, 'references', 'graph.json')));
+  const file = path.join(root, 'references', 'graph.json');
+  if (!fs.lstatSync(file).isFile()) throw new Error('unsafe graph');
+  return JSON.parse(read(file));
 }
 
 function saveGraph(root, graph) {
@@ -87,7 +157,7 @@ function consumerQuery(root, topicId) {
   return ids.map((id) => {
     if (!Object.hasOwn(graph.topics, id)) throw new Error(`unresolved neighbor ${id}`);
     const entry = graph.topics[id];
-    const notePath = path.join(root, 'references', entry.note);
+    const notePath = safeNotePath(root, entry.note);
     const excerpt = meaningfulExcerpt(read(notePath));
     if (!excerpt) throw new Error(`empty excerpt ${id}`);
     if (!Array.isArray(entry.sources) || entry.sources.length === 0) {
@@ -118,9 +188,9 @@ function inboxLinks(markdown) {
 }
 
 test('real corpus and relocated copy pass', (t) => {
-  const real = runCli();
+  const real = runCli({ root: skillRoot });
   assert.equal(real.status, 0, real.stderr);
-  assert.equal(real.stdout.trim(), `OK ${canonical(repoRoot)}`);
+  assert.equal(real.stdout.trim(), `OK ${canonical(skillRoot)}`);
   const copy = withCopy(t);
   const relocated = runCli({ root: copy, cwd: os.tmpdir() });
   assert.equal(relocated.status, 0, relocated.stderr);
@@ -134,9 +204,14 @@ test('real corpus and relocated copy pass', (t) => {
 });
 
 test('default root ignores cwd and bad env loses to --root', (t) => {
-  const fromTmp = runCli({ cwd: os.tmpdir() });
-  assert.equal(fromTmp.status, 0, fromTmp.stderr);
-  assert.equal(fromTmp.stdout.trim(), `OK ${canonical(repoRoot)}`);
+  if (isDefault) {
+    const fromTmp = runCli({ cwd: os.tmpdir() });
+    assert.equal(fromTmp.status, 0, fromTmp.stderr);
+    assert.equal(fromTmp.stdout.trim(), `OK ${canonical(expectedDefaultRoot)}`);
+    const compat = runCli({ args: ['--root', '.'] });
+    assert.equal(compat.status, 0, compat.stderr);
+    assert.equal(compat.stdout.trim(), `OK ${canonical(repoRoot)}`);
+  }
   const copy = withCopy(t);
   const prioritized = runCli({
     root: copy,
@@ -148,12 +223,16 @@ test('default root ignores cwd and bad env loses to --root', (t) => {
 
 test('symlink root is accepted', (t) => {
   const copy = withCopy(t);
-  const link = path.join(os.tmpdir(), `architecture-patterns-link-${process.pid}`);
-  t.after(() => fs.rmSync(link, { force: true }));
+  const holder = fs.mkdtempSync(path.join(os.tmpdir(), 'architecture-patterns-link-'));
+  t.after(() => fs.rmSync(holder, { recursive: true, force: true }));
+  const link = path.join(holder, 'root');
   fs.symlinkSync(copy, link);
   const result = runCli({ root: link });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), `OK ${canonical(copy)}`);
+  const copied = copyPublicCorpus(t, link);
+  const copiedResult = runCli({ root: copied });
+  assert.equal(copiedResult.status, 0, copiedResult.stderr);
 });
 
 test('launching through a symlink still runs the CLI', (t) => {
@@ -169,6 +248,14 @@ test('launching through a symlink still runs the CLI', (t) => {
   const invalid = runCli({ entry: 'validator.mjs', cwd: dir, args: ['--unknown'] });
   assert.equal(invalid.status, 2, invalid.stderr);
   assert.match(invalid.stderr, /LAUNCH --unknown/);
+  if (isDefault) {
+    const viaRepoLink = runCli({ entry: 'skill/validators/check.mjs', cwd: dir });
+    assert.equal(viaRepoLink.status, 0, viaRepoLink.stderr);
+    assert.equal(viaRepoLink.stdout.trim(), `OK ${canonical(expectedDefaultRoot)}`);
+    const viaFileLink = runCli({ entry: 'validator.mjs', cwd: dir });
+    assert.equal(viaFileLink.status, 0, viaFileLink.stderr);
+    assert.equal(viaFileLink.stdout.trim(), `OK ${canonical(expectedDefaultRoot)}`);
+  }
 });
 
 test('inaccessible roots are launch errors for both --root and env', (t) => {
@@ -341,8 +428,9 @@ test('navigation and reachability', (t) => {
   assert.match(absLinkResult.stderr, /LINK README\.md:.*абсолютный локальный путь/);
 
   const escaped = withCopy(t, (dir) => {
-    const outside = path.join(os.tmpdir(), `outside-skill-${process.pid}.md`);
-    t.after(() => fs.rmSync(outside, { force: true }));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-skill-'));
+    t.after(() => fs.rmSync(outsideDir, { recursive: true, force: true }));
+    const outside = path.join(outsideDir, 'outside.md');
     write(outside, '# outside\n');
     fs.symlinkSync(outside, path.join(dir, 'references', 'notes', 'escape.md'));
     write(path.join(dir, 'README.md'), `${read(path.join(dir, 'README.md'))}\n[escape](references/notes/escape.md)\n`);
@@ -474,24 +562,27 @@ test('webhook route damages are independent of the delivery path', (t) => {
 });
 
 test('full-prepare consumer query works on real data and fails on damaged copies', (t) => {
-  const real = consumerQuery(defaultSkillRoot, 'delivery');
-  assert.ok(real.length >= 1);
-  for (const item of real) {
-    assert.ok(item.excerpt.length > 0);
-    assert.ok(item.sources.length > 0);
-    for (const source of item.sources) {
-      assert.match(source.url, /^https?:\/\//);
-    }
-  }
-  const graph = loadGraph(defaultSkillRoot);
-  assert.deepEqual(real.map((item) => item.id), ['delivery', ...graph.topics.delivery.related]);
-
+  const graph = loadGraph(skillRoot);
   const copy = withCopy(t);
-  const relocated = consumerQuery(copy, 'delivery');
-  assert.deepEqual(relocated.map((item) => item.id), real.map((item) => item.id));
+  for (const topicId of Object.keys(graph.topics)) {
+    const rows = consumerQuery(skillRoot, topicId);
+    assert.ok(rows.length >= 1);
+    assert.deepEqual(rows.map((item) => item.id), [topicId, ...graph.topics[topicId].related]);
+    for (const item of rows) {
+      assert.ok(item.excerpt.length > 0);
+      assert.ok(item.sources.length > 0);
+      for (const source of item.sources) assert.match(source.url, /^https?:\/\//i);
+    }
+    assert.deepEqual(consumerQuery(copy, topicId), rows);
+  }
+  const nav = parseMarkdown(read(path.join(skillRoot, 'references', 'patterns', 'webhook-inbox.md')))
+    .links.filter((link) => link.kind === 'link')
+    .map((link) => link.dest);
+  assert.ok(nav.includes(webhookSourceUrl(skillRoot)));
+  assert.ok(nav.includes(STRIPE_DUP));
 
   const missingCard = withCopy(t);
-  fs.unlinkSync(path.join(missingCard, 'references', graph.topics.delivery.note));
+  fs.unlinkSync(safeNotePath(missingCard, graph.topics.delivery.note));
   assert.throws(() => consumerQuery(missingCard, 'delivery'), { code: 'ENOENT' });
 
   const badSource = withCopy(t);
@@ -546,8 +637,12 @@ test('missing mentioned SKILL file and unknown source fail', (t) => {
     const file = path.join(dir, 'references', 'patterns', 'webhook-inbox.md');
     const url = webhookSourceUrl(dir);
     const before = read(file);
+    const nav = parseMarkdown(before).links.filter((link) => link.kind === 'link').map((link) => link.dest);
+    const withOther = nav.some((dest) => dest !== url && /^https?:\/\//i.test(dest))
+      ? before
+      : `${before}\n- [Other](https://example.com/other-source)\n`;
     const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    write(file, before.replace(new RegExp(`\\[([^\\]]+)\\]\\(${escaped}\\)`, 'g'), `![$1](${url})`));
+    write(file, withOther.replace(new RegExp(`\\[([^\\]]+)\\]\\(${escaped}\\)`, 'g'), `![$1](${url})`));
     assert.notEqual(read(file), before);
   });
   const imageSourceResult = runCli({ root: imageSource });
@@ -794,7 +889,7 @@ test('definition block boundaries keep real links and skip unused titles', (t) =
 });
 
 test('independent damages are all reported and original corpus stays intact', (t) => {
-  const before = read(path.join(defaultSkillRoot, 'SKILL.md'));
+  const before = read(path.join(skillRoot, 'SKILL.md'));
   const copy = withCopy(t, (dir) => {
     write(path.join(dir, 'SKILL.md'), read(path.join(dir, 'SKILL.md')).replace('name: architecture-patterns', 'name: broken-skill'));
     write(path.join(dir, 'references', 'graph.json'), '{');
@@ -803,9 +898,10 @@ test('independent damages are all reported and original corpus stays intact', (t
   assert.equal(result.status, 1);
   assert.match(result.stderr, /SKILL/);
   assert.match(result.stderr, /GRAPH/);
-  assert.equal(read(path.join(defaultSkillRoot, 'SKILL.md')), before);
-  const again = runCli();
+  assert.equal(read(path.join(skillRoot, 'SKILL.md')), before);
+  const again = runCli({ root: skillRoot });
   assert.equal(again.status, 0, again.stderr);
+  assert.equal(again.stdout.trim(), `OK ${canonical(skillRoot)}`);
 });
 
 test('CommonMark block boundaries: thematic breaks, Setext, and ATX before definitions', (t) => {
@@ -1038,4 +1134,84 @@ test('YAML separation, disallowed URI schemes, empty links, and node_modules iso
   });
   const nmResult = runCli({ root: withNodeModules });
   assert.equal(nmResult.status, 0, nmResult.stderr);
+});
+
+test('canonical and compatible representations stay aligned', (t) => {
+  if (!isDefault) return t.skip('repository layout is checked only in default mode');
+  assert.deepEqual(selectedTree.entries, compatTree.entries);
+  for (const { rel, type } of selectedTree.entries) {
+    if (type !== 'file') continue;
+    assert.equal(
+      Buffer.compare(
+        fs.readFileSync(path.join(selectedTree.real, rel)),
+        fs.readFileSync(path.join(compatTree.real, rel)),
+      ),
+      0,
+      rel,
+    );
+  }
+
+  const compatCopy = copyPublicCorpus(t, repoRoot);
+  const copied = runCli({ root: compatCopy, cwd: os.tmpdir() });
+  assert.equal(copied.status, 0, copied.stderr);
+  const holder = fs.mkdtempSync(path.join(os.tmpdir(), 'architecture-patterns-compat-link-'));
+  t.after(() => fs.rmSync(holder, { recursive: true, force: true }));
+  const link = path.join(holder, 'root');
+  fs.symlinkSync(compatCopy, link);
+  const linked = runCli({ root: link });
+  assert.equal(linked.status, 0, linked.stderr);
+
+  const dependent = copyPublicCorpus(t, repoRoot);
+  write(
+    path.join(dependent, 'README.md'),
+    `${read(path.join(dependent, 'README.md'))}\n[skills](skills/architecture-patterns/README.md)\n[validators](validators/check.mjs)\n`,
+  );
+  const dependentResult = runCli({ root: dependent });
+  assert.equal(dependentResult.status, 1);
+  assert.match(dependentResult.stderr, /LINK README\.md: skills\/architecture-patterns\/README\.md|LINK README\.md: validators\/check\.mjs/);
+});
+
+test('unsafe fixture sources are rejected before read or copy', (t) => {
+  const controlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-control-'));
+  t.after(() => fs.rmSync(controlDir, { recursive: true, force: true }));
+  const control = path.join(controlDir, 'secret.md');
+  write(control, 'control-target\n');
+
+  const linked = withCopy(t, (dir) => {
+    fs.unlinkSync(path.join(dir, 'references', 'notes', 'delivery.md'));
+    fs.symlinkSync(control, path.join(dir, 'references', 'notes', 'delivery.md'));
+  });
+  assert.throws(() => copyPublicCorpus(t, linked), /symlink rejected|unsafe/);
+  assert.throws(() => consumerQuery(linked, 'delivery'), /unsafe note/);
+  assert.equal(read(control), 'control-target\n');
+
+  const escapedNote = withCopy(t, (dir) => {
+    const graph = loadGraph(dir);
+    graph.topics.delivery.note = '../README.md';
+    saveGraph(dir, graph);
+  });
+  assert.throws(() => consumerQuery(escapedNote, 'delivery'), /note outside references\/notes|invalid note/);
+});
+
+test('consumer rejects a FIFO before reading a note', (t) => {
+  // A synchronous FIFO read blocks the event loop, so enforce the timeout in the parent.
+  if (process.env.AP_FIFO_FIXTURE) {
+    assert.throws(() => consumerQuery(process.env.AP_FIFO_FIXTURE, 'delivery'), /unsafe note/);
+    return;
+  }
+  const copy = withCopy(t);
+  const note = safeNotePath(copy, loadGraph(copy).topics.delivery.note);
+  fs.unlinkSync(note);
+  const fifo = spawnSync('mkfifo', [note], { encoding: 'utf8' });
+  assert.equal(fifo.status, 0, fifo.stderr);
+  assert.throws(() => copyPublicCorpus(t, copy), /special file rejected/);
+  const child = spawnSync(process.execPath, [
+    '--test-name-pattern=^consumer rejects a FIFO', fileURLToPath(import.meta.url), '--root', skillRoot,
+  ], {
+    env: { ...process.env, AP_FIFO_FIXTURE: copy },
+    encoding: 'utf8',
+    timeout: 3000,
+  });
+  assert.ifError(child.error);
+  assert.equal(child.status, 0, child.stdout + child.stderr);
 });

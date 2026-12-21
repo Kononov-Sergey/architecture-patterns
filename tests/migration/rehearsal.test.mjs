@@ -15,13 +15,49 @@ const marker = 'Контрольная правка репетиции.';
 const read = file => fs.readFileSync(file, 'utf8');
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
 
-function locate(tree) {
-  const roots = [tree, path.join(tree, nested)].filter(root => stat(path.join(root, 'SKILL.md')));
-  assert.equal(roots.length, 1, 'expected one SKILL.md');
-  if (roots[0] !== tree) {
-    for (const dir of ['skills', nested]) assert.ok(stat(path.join(tree, dir)).isDirectory());
+function nestedCandidate(tree) {
+  const skills = stat(path.join(tree, 'skills'));
+  if (!skills) return;
+  assert.ok(skills.isDirectory(), 'invalid nested candidate');
+  const inner = stat(path.join(tree, nested));
+  if (!inner) return;
+  assert.ok(inner.isDirectory(), 'invalid nested candidate');
+  assert.ok(stat(path.join(tree, nested, 'SKILL.md'))?.isFile(), 'invalid nested candidate');
+  return path.join(tree, nested);
+}
+
+function expectedRoots(tree) {
+  const roots = [];
+  const skill = stat(path.join(tree, 'SKILL.md'));
+  if (skill) {
+    assert.ok(skill.isFile(), 'invalid root candidate');
+    roots.push(tree);
+  } else {
+    assert.ok(!stat(path.join(tree, 'references')) && !stat(path.join(tree, 'assets')), 'partial root candidate');
   }
-  return roots[0];
+  const inner = nestedCandidate(tree);
+  if (inner) roots.push(inner);
+  return roots;
+}
+
+function locate(tree) {
+  const roots = expectedRoots(tree);
+  if (roots.length === 1) return roots[0];
+  assert.equal(roots.length, 2, 'expected one SKILL.md');
+  assert.ok(isDeepStrictEqual(snapshot(roots[0]), snapshot(roots[1])), 'divergent layouts');
+  return roots[1];
+}
+
+function liveRoot(tree, client, base) {
+  assert.ok(base, 'unknown base');
+  const target = fs.realpathSync(client);
+  const roots = expectedRoots(tree);
+  const match = roots.find(root => fs.realpathSync(root) === target);
+  assert.ok(match, 'client target mismatch');
+  for (const root of roots) {
+    if (root !== match) assert.ok(isDeepStrictEqual(snapshot(root), base), 'unresolved sibling edits');
+  }
+  return match;
 }
 
 // Collect types without following links or opening special files. Only then read bytes.
@@ -121,19 +157,28 @@ function sandbox(t) {
 const source = locate(repo);
 const initial = snapshot(source);
 
-function fixture(t, layout = '') {
+function fixture(t, layout = '', bind) {
   const dir = sandbox(t);
   const tree = path.join(dir, 'checkout');
-  const old = path.join(tree, layout);
+  const liveLayout = bind ?? (layout === 'dual' ? nested : layout);
+  const old = liveLayout ? path.join(tree, liveLayout) : tree;
   const next = path.join(dir, 'independent');
-  fs.mkdirSync(path.dirname(old), { recursive: true });
   const dev = path.join(dir, 'baseline');
   const alias = 'assets/icon-alias.svg';
   copy(source, dev);
   fs.symlinkSync('icon.svg', path.join(dev, alias));
   const base = snapshot(dev);
-  copy(dev, old);
-  assert.equal(locate(tree), old);
+  if (layout === 'dual') {
+    copy(dev, tree);
+    fs.mkdirSync(path.join(tree, 'skills'));
+    copy(dev, path.join(tree, nested));
+    assert.equal(locate(tree), path.join(tree, nested));
+  } else {
+    const dest = layout ? path.join(tree, layout) : tree;
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    copy(dev, dest);
+    assert.equal(locate(tree), dest);
+  }
   fs.appendFileSync(path.join(old, card), '\n' + marker + '\n');
 
   const prepare = path.join(dir, 'skills/full-prepare');
@@ -145,6 +190,7 @@ function fixture(t, layout = '') {
   fs.symlinkSync(original, node);
   fs.symlinkSync('skills/architecture-patterns', client);
   const sibling = path.join(prepare, '../architecture-patterns');
+  assert.equal(fs.realpathSync(liveRoot(tree, client, base)), fs.realpathSync(old));
   validate(client, old);
   const before = query(sibling);
   assert.ok(before[0].note.includes(marker));
@@ -169,9 +215,11 @@ function fixture(t, layout = '') {
     assert.equal(fs.realpathSync(root), root, 'canonical target changed');
   }
 
+  const originalRoots = expectedRoots(tree);
   let saved;
   function stage() {
     checkTarget(old);
+    assert.equal(fs.realpathSync(liveRoot(tree, client, base)), fs.realpathSync(old), 'client target mismatch');
     saved = snapshot(old);
     assert.ok(isDeepStrictEqual(saved.entries, base.entries), 'composition changed');
     assert.ok(isDeepStrictEqual(snapshot(dev), base), 'development source diverged');
@@ -188,6 +236,8 @@ function fixture(t, layout = '') {
     assert.deepEqual(query(to), before);
     checkTarget(to);
     binding(text, from);
+    assert.deepEqual(expectedRoots(tree), originalRoots, 'layout changed');
+    assert.equal(liveRoot(tree, old, base), old);
     fs.symlinkSync(replacement, node + '.tmp');
     fs.renameSync(node + '.tmp', node);
   }
@@ -210,7 +260,7 @@ function fixture(t, layout = '') {
   return { tree, dev, old, next, node, client, stage, activate, rollback, acceptNew: () => accept(destination, next) };
 }
 
-for (const layout of ['', nested]) {
+for (const layout of ['', nested, 'dual']) {
   test((layout || 'root') + ' — external failure restores exact binding and local edit', t => {
     const f = fixture(t, layout);
     const original = fs.readlinkSync(f.node);
@@ -246,8 +296,10 @@ test('ambiguous layout, missing root and invalid icon', t => {
   assert.throws(() => locate(tree), /one SKILL/);
   const f = fixture(t);
   fs.mkdirSync(path.join(f.old, nested), { recursive: true });
+  assert.throws(() => locate(f.tree), /invalid nested candidate/);
   fs.symlinkSync('missing', path.join(f.old, nested, 'SKILL.md'));
-  assert.throws(() => locate(f.tree), /one SKILL/);
+  assert.throws(() => locate(f.tree), /invalid nested candidate/);
+  fs.rmSync(path.join(f.old, nested), { recursive: true });
   const icon = path.join(f.old, 'assets/icon.svg');
   fs.unlinkSync(icon);
   assert.throws(() => f.stage(), /regular icon/);
@@ -335,4 +387,94 @@ test('unchanged link text cannot authorize rollback through a replaced parent', 
   f.acceptNew();
 });
 
-test('repository source stays intact', () => assert.deepEqual(snapshot(source), initial));
+test('compatible dual layout is accepted and divergent copies stay in place', t => {
+  const dir = sandbox(t);
+  const tree = path.join(dir, 'checkout');
+  copy(source, tree);
+  fs.mkdirSync(path.join(tree, 'skills'));
+  copy(source, path.join(tree, nested));
+  assert.equal(locate(tree), path.join(tree, nested));
+  assert.ok(isDeepStrictEqual(snapshot(tree), snapshot(path.join(tree, nested))));
+
+  const before = [snapshot(tree), snapshot(path.join(tree, nested))];
+  fs.appendFileSync(path.join(tree, 'README.md'), 'drift');
+  assert.throws(() => locate(tree), /divergent layouts/);
+  fs.writeFileSync(path.join(tree, 'README.md'), before[0].bytes.get('README.md'));
+  fs.writeFileSync(path.join(tree, nested, 'assets/local'), 'extra');
+  assert.throws(() => locate(tree), /divergent layouts/);
+  fs.unlinkSync(path.join(tree, nested, 'assets/local'));
+  fs.symlinkSync('icon.svg', path.join(tree, 'assets/icon-alias.svg'));
+  assert.throws(() => locate(tree), /divergent layouts/);
+  const alias = path.join(tree, nested, 'assets/icon-alias.svg');
+  fs.symlinkSync('./icon.svg', alias);
+  assert.equal(read(alias), read(path.join(tree, 'assets/icon-alias.svg')));
+  assert.throws(() => locate(tree), /divergent layouts/);
+  fs.unlinkSync(alias);
+  assert.equal(stat(path.join(dir, 'independent')), undefined);
+  assert.deepEqual(snapshot(path.join(tree, nested)), before[1]);
+});
+
+test('live dual transfer follows the client target and keeps the other copy', t => {
+  const f = fixture(t, 'dual', '');
+  const nestedCopy = path.join(f.tree, nested);
+  assert.equal(fs.realpathSync(f.client), fs.realpathSync(f.old));
+  assert.equal(read(path.join(f.old, card)).includes(marker), true);
+  assert.equal(read(path.join(nestedCopy, card)).includes(marker), false);
+  assert.throws(() => locate(f.tree), /divergent layouts/);
+  f.stage();
+  assert.equal(read(path.join(f.next, card)).includes(marker), true);
+  assert.equal(read(path.join(nestedCopy, card)).includes(marker), false);
+  f.activate();
+  f.acceptNew();
+  f.rollback();
+  assert.equal(read(path.join(f.client, card)).includes(marker), true);
+  assert.equal(read(path.join(nestedCopy, card)).includes(marker), false);
+});
+
+test('unknown base cannot select even a single live root', t => {
+  const f = fixture(t);
+  assert.throws(() => liveRoot(f.tree, f.client, undefined), /unknown base/);
+  assert.equal(stat(f.next), undefined);
+  assert.ok(read(path.join(f.client, card)).includes(marker));
+});
+
+test('late sibling edits prevent switching without changing either copy', t => {
+  const f = fixture(t, 'dual');
+  f.stage();
+  fs.appendFileSync(path.join(f.tree, card), 'late edit');
+  const before = [fs.readlinkSync(f.node), snapshot(f.tree), snapshot(f.old)];
+  assert.throws(f.activate, /unresolved sibling edits/);
+  assert.deepEqual([fs.readlinkSync(f.node), snapshot(f.tree), snapshot(f.old)], before);
+});
+
+test('unresolved edits in the other layout stop staging', t => {
+  const f = fixture(t, 'dual');
+  fs.appendFileSync(path.join(f.tree, card), 'other edit');
+  assert.throws(f.stage, /unresolved sibling edits/);
+  assert.equal(stat(f.next), undefined);
+  assert.ok(read(path.join(f.client, card)).includes(marker));
+  assert.ok(read(path.join(f.tree, card)).endsWith('other edit'));
+});
+
+test('unknown client target and nested ancestor links stop before copying', t => {
+  const f = fixture(t, 'dual');
+  fs.unlinkSync(f.node);
+  fs.symlinkSync(f.dev, f.node);
+  assert.throws(() => f.stage(), /client target mismatch/);
+  assert.equal(stat(f.next), undefined);
+  assert.ok(read(path.join(f.old, card)).includes(marker));
+
+  const holder = sandbox(t);
+  const tree = path.join(holder, 'checkout');
+  copy(source, tree);
+  const outside = path.join(sandbox(t), 'outside');
+  copy(source, outside);
+  fs.symlinkSync(outside, path.join(tree, 'skills'));
+  assert.throws(() => locate(tree), /invalid nested candidate/);
+  assert.deepEqual(snapshot(outside), snapshot(source));
+});
+
+test('repository source stays intact', () => {
+  assert.equal(locate(repo), source);
+  assert.deepEqual(snapshot(source), initial);
+});
