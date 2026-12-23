@@ -248,3 +248,33 @@ test('replacement preserves a file that appears after the temporary file is read
   assert.equal((await readFile(late)).toString(), 'late change');
   assert.equal(await hasJournal(home), true);
 });
+
+test('ENOSPC before snapshot fchmod leaves no journal under restrictive umask', async (t) => {
+  const { context, prepared, plan, home } = await fixture(t);
+  const install = await plan('install', null);
+  const failure = Object.assign(new Error('injected ENOSPC'), { code: 'ENOSPC' });
+  const hook = (label, path) => {
+    if (label === 'temporary-opened' && path.includes('/snapshot.')) throw failure;
+  };
+  const mask = process.umask(0o700);
+  try {
+    await assert.rejects(applyPlan({ ...context, hook }, install, prepared, () => {}), failure);
+  } finally {
+    process.umask(mask);
+  }
+  assert.deepEqual(await readdir(home), ['bin']);
+  assert.equal(await hasJournal(home), false);
+});
+
+test('created directories clear inherited setgid and remain rollbackable', async (t) => {
+  const { context, prepared, plan, home } = await fixture(t);
+  const agentDir = join(home, '.agents');
+  await mkdir(agentDir);
+  await chmod(agentDir, 0o2700);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  assert.equal((await stat(join(agentDir, 'skills'))).mode & 0o7777, 0o700);
+  const rollback = await planRollback(context, await readReceipt(context));
+  await applyPlan(context, rollback, rollback.prepared, () => {});
+  assert.deepEqual(await readdir(agentDir), []);
+  assert.equal((await stat(agentDir)).mode & 0o7777, 0o2700);
+});

@@ -113,6 +113,29 @@ class Archives(unittest.TestCase):
         for document in ("package.json", "manifest.json"):
             path = source / "release" / document
             path.write_text(path.read_text().replace("0.0.0-preview.2", "0.0.0-preview.3"))
+        cls.originals = cls.work / "originals"
+        obsidian = cls.originals / "obsidian-cli"
+        (obsidian / "references").mkdir(parents=True)
+        input_bytes = b"---\nname: obsidian-cli\ndescription: Original\n---\n"
+        output_bytes = input_bytes.replace(b"Original", b"Adapted description")
+        (obsidian / "SKILL.md").write_bytes(input_bytes)
+        (obsidian / "references/command-reference.md").write_bytes(b"# Commands\n")
+        (obsidian / "unmanaged.md").write_text("ignored")
+        catalog_path = source / "external/sources.json"
+        catalog = json.loads(catalog_path.read_bytes())
+        manifest_path = source / "release/manifest.json"
+        manifest = json.loads(manifest_path.read_bytes())
+        component = next(entry for entry in manifest["components"] if entry["id"] == "obsidian-cli")
+        for file in component["files"]:
+            body = (obsidian / file["path"]).read_bytes()
+            source_file = catalog["obsidian-cli"]["files"][file["path"]]
+            file.update(bytes=len(body), sha256=build.sha(body))
+            source_file.update(bytes=file["bytes"], sha256=file["sha256"])
+        catalog["obsidian-cli"]["files"]["SKILL.md"]["resultSha256"] = build.sha(output_bytes)
+        start = input_bytes.index(b"Original")
+        (source / "external/obsidian-edits.json").write_text(json.dumps([[start, start + 8, "Adapted description"]]))
+        catalog_path.write_text(json.dumps(catalog))
+        manifest_path.write_text(json.dumps(manifest))
         build.refresh_input_pins(source)
         cls.archives = []
         for project, version in ((build.ROOT, "2"), (source, "3")):
@@ -121,6 +144,11 @@ class Archives(unittest.TestCase):
             archive = out / f"k-skills-0.0.0-preview.{version}.tgz"
             assert build.sha(archive.read_bytes()) == json.loads((out / "release-metadata.json").read_text())["sha256"]
             cls.archives.append(archive)
+            if version == "3":
+                cls.unpacked = cls.work / "unpacked"
+                cls.unpacked.mkdir()
+                inventory = json.loads((out / "pack-inventory.json").read_bytes())
+                build.materialize(cls.unpacked, build.verify_archive(archive.read_bytes(), inventory))
 
     def exercise(self, name):
         home = self.work / name
@@ -147,6 +175,21 @@ class Archives(unittest.TestCase):
             return subprocess.run(command(archive, *args), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                   capture_output=True, text=True, timeout=20, preexec_fn=deny_ip_sockets)
 
+        receipt = home / ".k-skills/state/receipt.json"
+        observed = []
+
+        def observe():
+            if not receipt.exists():
+                return
+            record = json.loads(receipt.read_bytes())
+            tx_id = record["txId"]
+            if not observed or tx_id != observed[-1]:
+                self.assertNotIn(tx_id, observed)
+                observed.append(tx_id)
+            snapshot = receipt.parent / f"snapshot.{tx_id}.json"
+            self.assertEqual(build.sha(snapshot.read_bytes()), record["snapshotHash"])
+            self.assertEqual(json.loads(snapshot.read_bytes())["txId"], tx_id)
+
         def wizard(archive, action, patterns=(), consent=True, downgrade=False, noop=False,
                    arguments=(), after_confirmation=None):
             with Terminal(command(archive, *arguments), env, cwd) as terminal:
@@ -169,6 +212,7 @@ class Archives(unittest.TestCase):
                     terminal.send("y" if consent else "n")
                 code, result = terminal.finish()
             self.assertEqual(code, 0 if consent else 3, result)
+            observe()
             return result
 
         v2, v3 = self.archives
@@ -179,7 +223,6 @@ class Archives(unittest.TestCase):
         first_choice = ("codex / user / architecture-patterns", *choice)
         component = home / ".agents/skills/babysit-pr"
         script = component / "scripts/pr-wait"
-        receipt = home / ".k-skills/state/receipt.json"
         wizard(v2, 1, first_choice, consent=False)
         self.assertEqual(list(home.iterdir()), [])
         wizard(v2, 1, first_choice)
@@ -232,6 +275,60 @@ class Archives(unittest.TestCase):
                after_confirmation=move_workspace)
         self.assertEqual(list((home / "old-workspace").iterdir()), [])
         self.assertEqual(run(v3, "verify").returncode, 1)
+        self.assertEqual(run(v3, "verify", *options).returncode, 0)
+        crash = """
+import { buildPlan, discoverClients } from './installer/plan.mjs';
+import { loadRelease, prepareSelection } from './installer/release.mjs';
+import { withLocks } from './installer/state.mjs';
+import { applyPlan, readReceipt } from './installer/transaction.mjs';
+const env = process.env;
+const home = env.HOME;
+const root = process.argv[1];
+const scope = 'workspace';
+const client = 'cursor';
+const clients = await discoverClients(env, [{ client, scope, root }]);
+const release = await loadRelease();
+const context = { env, home, clients, release, hook: (label) => {
+  if (label === 'applied-file') process.kill(process.pid, 'SIGKILL');
+}};
+await withLocks(home, [root], 'exclusive', async () => {
+  const receipt = await readReceipt(context);
+  const prepared = await prepareSelection(release, ['babysit-pr']);
+  const plan = await buildPlan({ ...context, action: 'reinstall', receipt, prepared,
+    selection: [{ client, scope, id: 'babysit-pr' }] });
+  await applyPlan(context, plan, prepared, () => {});
+});
+"""
+        interrupted = subprocess.run(["node", "--input-type=module", "-e", crash, workspace],
+                                     cwd=self.unpacked, env=env, capture_output=True,
+                                     preexec_fn=deny_ip_sockets, timeout=15)
+        self.assertEqual(interrupted.returncode, -9, interrupted.stderr)
+        active = home / ".k-skills-journal.json"
+        self.assertTrue(active.exists())
+        with Terminal(command(v3), env, cwd) as terminal:
+            terminal.expect("Действие:")
+            terminal.send("6")
+            status, details = terminal.finish()
+        self.assertEqual(status, 3, details)
+        self.assertTrue(active.exists())
+        with Terminal(command(v3, *options), env, cwd) as terminal:
+            terminal.expect("Действие:")
+            terminal.send("6")
+            terminal.expect(r"Вернуть прежнее состояние\? \[y/N\]")
+            terminal.send("y")
+            status, details = terminal.finish()
+        self.assertEqual(status, 0, details)
+        self.assertFalse(active.exists())
+        observe()
+
+        external = ("codex / user / obsidian-cli",)
+        wizard(v3, 1, external, arguments=(*options, "--local-external", str(self.originals)))
+        installed_external = home / ".agents/skills/obsidian-cli"
+        self.assertIn(b"Adapted description", (installed_external / "SKILL.md").read_bytes())
+        self.assertFalse((installed_external / "unmanaged.md").exists())
+        previous = receipt.read_bytes()
+        wizard(v3, 1, external, arguments=options, noop=True)
+        self.assertEqual(receipt.read_bytes(), previous)
         self.assertEqual(run(v3, "verify", *options).returncode, 0)
         self.assertFalse(sentinel.exists())
         entries = json.loads(receipt.read_bytes())["entries"]

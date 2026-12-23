@@ -44,6 +44,7 @@ test('adapted external output is reused offline for no-op, while reinstall requi
   const selection = [{ client: 'codex', scope: 'user', id: 'obsidian-cli' }];
   const plan = (action, receipt, prepared) => buildPlan({ ...context, action, receipt, selection, prepared });
   assert.deepEqual((await plan('install', null)).needed, ['obsidian-cli']);
+  assert.deepEqual((await plan('install', null, new Map())).needed, ['obsidian-cli']);
   const prepared = await prepareSelection(release, ['obsidian-cli'], { home, localRoot });
   assert.deepEqual([...prepared], [['obsidian-cli/SKILL.md', output]]);
   await applyPlan(context, await plan('install', null, prepared), prepared, () => {});

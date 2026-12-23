@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { constants, mkdirSync } from 'node:fs';
+import { chmodSync, constants, lstatSync, mkdirSync } from 'node:fs';
 import { link, lstat, open, rename, rmdir, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { checkLocal, currentFile, pairKey, sameFile, validateEntries, validateFileState } from './plan.mjs';
@@ -23,10 +23,11 @@ function validHash(value) {
   requireThat(typeof value === 'string' && value.length === 64 && hashPattern.test(value), 'Invalid state hash');
 }
 
-async function writeTemp(path, data, mode) {
+async function writeTemp(path, data, mode, beforeWrite = () => {}) {
   const descriptor = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL |
     constants.O_NOFOLLOW, 0o600);
   try {
+    await beforeWrite();
     await descriptor.writeFile(data);
     await descriptor.chmod(mode);
     await descriptor.sync();
@@ -37,7 +38,7 @@ async function writeTemp(path, data, mode) {
 
 async function replace(path, data, mode, id, hook = () => {}, recheck = () => {}) {
   const temp = transactionTemp(path, id);
-  await writeTemp(temp, data, mode);
+  await writeTemp(temp, data, mode, () => hook('temporary-opened', path));
   await hook('before-rename', path);
   await recheck();
   await rename(temp, path);
@@ -231,10 +232,10 @@ async function loadSnapshot(context, txId, expectedHash) {
   return snapshot;
 }
 
-async function removeOwnFile(path, home, modes = [0o600]) {
+async function removeOwnFile(path, home, allowedMode = (mode) => mode === 0o600) {
   const info = await inspectPathChain(path, home);
   if (!info) return;
-  requireThat(info.uid === process.getuid() && modes.includes(info.mode & 0o7777), 'Unrecognized temporary file: ' + path);
+  requireThat(info.uid === process.getuid() && allowedMode(info.mode & 0o7777), 'Unrecognized temporary file: ' + path);
   await unlink(path);
   await syncDir(dirname(path));
 }
@@ -242,7 +243,8 @@ async function removeOwnFile(path, home, modes = [0o600]) {
 async function removeOwnDir(path, home) {
   const info = await inspectPathChain(path, home, { directory: true });
   if (!info) return;
-  requireThat(info.uid === process.getuid() && (info.mode & 0o7777) === 0o700, 'Unrecognized created directory: ' + path);
+  requireThat(info.uid === process.getuid() && [0o700, 0o2700].includes(info.mode & 0o7777),
+    'Unrecognized created directory: ' + path);
   await rmdir(path);
   await syncDir(dirname(path));
 }
@@ -250,7 +252,7 @@ async function removeOwnDir(path, home) {
 async function createDir(path, { home }) {
   const existing = await inspectPathChain(path, home, { directory: true });
   if (existing) {
-    requireThat(existing.uid === process.getuid() && (existing.mode & 0o7777) === 0o700,
+    requireThat(existing.uid === process.getuid() && [0o700, 0o2700].includes(existing.mode & 0o7777),
       'Unrecognized created directory: ' + path);
   } else {
     // Keep umask changes synchronous so no other file creation can interleave.
@@ -261,6 +263,9 @@ async function createDir(path, { home }) {
       process.umask(mask);
     }
   }
+  // Linux may inherit setgid from the parent even when mkdir requests 0700.
+  if ((lstatSync(path).mode & 0o7777) !== 0o700) chmodSync(path, 0o700);
+  requireThat((lstatSync(path).mode & 0o7777) === 0o700, 'Invalid created directory mode: ' + path);
   await syncDir(path);
   await syncDir(dirname(path));
 }
@@ -269,7 +274,8 @@ async function clearTemps(context, journal) {
   const { home } = context;
   const paths = statePaths(home);
   for (const path of [paths.receipt, paths.snapshot(journal.txId), paths.journal, ...journal.operations.map((op) => op.path)]) {
-    await removeOwnFile(transactionTemp(path, journal.txId), home, [0o600, 0o700]);
+    // A crash before fchmod can leave a stricter initial mode due to umask.
+    await removeOwnFile(transactionTemp(path, journal.txId), home, (mode) => (mode & ~0o700) === 0);
   }
 }
 

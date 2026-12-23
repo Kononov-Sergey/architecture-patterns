@@ -18,7 +18,7 @@ function checkMarkup(markdown, path, componentRoot, entry, files, entries, relea
     const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown)?.[1] ?? '';
     const name = /^name:[ \t]*(.*)$/m.exec(header)?.[1].trim().replace(/^(['"])(.*?)\1$/, '$2');
     const description = /^description:[ \t]*([^\r\n]*)([\r\n]+(?:[ \t]+[^\r\n]*[\r\n]*)*)/m.exec(header + '\n');
-    const inline = description?.[1].trim();
+    const inline = description?.[1].trim().replace(/^(?:#.*|([>|][+-]?)\s+#.*)$/, '$1');
     const text = /^[>|][+-]?$/.test(inline ?? '') ? description[2].trim() : inline?.replace(/^(['"])(.*?)\1$/, '$2').trim();
     if (name !== entry.id || !text) problems.push(path + ': неверные метаданные скилла');
   }

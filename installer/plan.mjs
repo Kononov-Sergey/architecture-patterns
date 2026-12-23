@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { constants } from 'node:fs';
-import { access, readFile, stat } from 'node:fs/promises';
+import { access, readFile, stat, statfs } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { compareVersions, expectedMode, fields, fileLimit, hashPattern, idPattern,
@@ -179,7 +179,20 @@ export async function mountOptions(path, mountinfo) {
 
 export async function checkLocal(path, mountinfo) {
   const options = await mountOptions(path, mountinfo);
-  if (options.some((type) => /^(?:nfs4?|cifs|smb3?|9p|fuse\.sshfs)$/.test(type ?? ''))) {
+  let probe = path;
+  let filesystem;
+  while (true) {
+    try {
+      filesystem = await statfs(probe);
+      break;
+    } catch (error) {
+      if (error.code !== 'ENOENT' || probe === '/') throw error;
+      probe = dirname(probe);
+    }
+  }
+  const remoteTypes = [0x6969, 0xff534d42, 0x517b, 0xfe534d42, 0x01021997];
+  if (remoteTypes.includes(filesystem.type >>> 0) ||
+      options.some((type) => /^(?:nfs4?|cifs|smb3?|9p|fuse\.sshfs)$/.test(type ?? ''))) {
     throw new Error('Unsupported network filesystem: ' + path);
   }
   return options;
@@ -284,6 +297,8 @@ export async function buildPlan({ action, release, selection, clients, receipt, 
   }
   checkOwnedPaths(after);
   checkDependencies(after);
-  if (prepared || needed.size === 0) await validateEntries(after, clients, release);
+  if (after.every((entry) => entry.files.every((file) => file.bytes !== null))) {
+    await validateEntries(after, clients, release);
+  }
   return { action, version: release.manifest.release, before: receipt, after, operations, needed: [...needed], downgrades };
 }
