@@ -20,6 +20,12 @@ python3 external/prepare.py --download ../k-skills-external
 
 ## Подготовка из CLI
 
+Загрузка полного набора из Node.js CLI:
+
+```sh
+node external/prepare.mjs --download ../k-skills-external
+```
+
 Модуль [prepare.mjs](prepare.mjs) требует Node.js 20.19.0+ и запускает общий
 модуль [prepare.py](prepare.py) через `python3` (Python 3.10+). Оба используют
 стандартные библиотеки. Если подходящий Python недоступен, API возвращает

@@ -122,6 +122,21 @@ class PreparationTests(unittest.TestCase):
                 PREPARE.write_tree(output, files)
             self.assertEqual(existing.read_bytes(), b'occupied')
 
+    def test_write_and_cleanup_failures_preserve_both_causes_and_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'staging'
+            files = [(Path('SKILL.md'), b'one', None)]
+            with patch.object(os, 'open', side_effect=OSError(errno.ENOSPC, 'full')):
+                with patch.object(PREPARE.shutil, 'rmtree', side_effect=PermissionError(errno.EACCES, 'denied')):
+                    with self.assertRaises(PREPARE.PreparationError) as raised:
+                        PREPARE.write_tree(output, files)
+            self.assertIn('full', str(raised.exception))
+            self.assertIn('denied', str(raised.exception))
+            self.assertIn(str(output), str(raised.exception))
+            self.assertEqual(PREPARE.error_code(raised.exception), 'ENOSPC')
+            self.assertTrue(output.is_dir())
+
+
     def test_python_310_grammar(self):
         self.assertGreaterEqual(sys.version_info, (3, 10))
         for filename in [ROOT / 'external' / 'prepare.py', Path(__file__)]:

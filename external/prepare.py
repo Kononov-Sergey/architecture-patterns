@@ -1,5 +1,6 @@
 """Materialize pinned external skills into a new directory without running them."""
 import argparse
+import errno
 import hashlib
 import http.client
 import json
@@ -13,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener, getproxies, proxy_bypass
+from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, build_opener, getproxies, proxy_bypass
 
 ROOT = Path(__file__).resolve().parent
 MAX_FILES = 128
@@ -109,6 +110,7 @@ def checked_path(raw, *, new_leaf=False):
     leaf = parts.pop() if new_leaf and parts and parts[-1] not in ('.', '..') else None
     for part in parts:
         if part == '..':
+            require_directory(current / '..')
             current = current.parent
         elif part != '.':
             current = current / part
@@ -144,6 +146,28 @@ class RejectRedirect(HTTPRedirectHandler):
         return None
 
 
+class StrictChunkResponse(http.client.HTTPResponse):
+    def _read_and_discard_trailer(self):
+        # The stdlib decoder accepts EOF in place of the final empty trailer line.
+        while True:
+            line = self.fp.readline(65537)
+            if len(line) > 65536:
+                raise http.client.LineTooLong('trailer line')
+            if not line.endswith(b'\r\n'):
+                raise http.client.IncompleteRead(b'')
+            if line == b'\r\n':
+                return
+
+
+class StrictHTTPSConnection(http.client.HTTPSConnection):
+    response_class = StrictChunkResponse
+
+
+class StrictHTTPSHandler(HTTPSHandler):
+    def https_open(self, request):
+        return self.do_open(StrictHTTPSConnection, request, context=self._context)
+
+
 def _fetch_one(url, expected):
     proxies = getproxies()
     proxy = proxies.get('https')
@@ -162,7 +186,7 @@ def _fetch_one(url, expected):
             except ValueError:
                 raise PreparationError(PROXY_ERROR) from None
             proxies = {'https': address}
-    opener = build_opener(ProxyHandler(proxies), RejectRedirect())
+    opener = build_opener(ProxyHandler(proxies), RejectRedirect(), StrictHTTPSHandler())
     try:
         with opener.open(url, timeout=DOWNLOAD_SECONDS) as response:
             if not 200 <= response.status < 300:
@@ -292,11 +316,14 @@ def write_tree(target, files):
             with os.fdopen(fd, 'wb') as stream:
                 os.fchmod(stream.fileno(), 0o600)
                 stream.write(data)
-    except BaseException:
+    except BaseException as error:
         try:
             shutil.rmtree(target)
         except OSError as cleanup:
-            raise PreparationError(f'Could not remove incomplete external staging directory: {target}') from cleanup
+            raise PreparationError(
+                f'{error}. Could not remove incomplete external staging directory {target}: {cleanup}',
+                error_code(error),
+            ) from error
         raise
 
 
@@ -337,9 +364,11 @@ def prepare_external(ids, destination, allow_download=False, **inputs):
 
 
 def error_code(error):
-    return getattr(error, 'code', None) or {
-        FileNotFoundError: 'ENOENT', FileExistsError: 'EEXIST', PermissionError: 'EACCES',
-    }.get(type(error))
+    if isinstance(error, PreparationError):
+        return error.code
+    if isinstance(error, OSError):
+        return errno.errorcode.get(error.errno)
+    return None
 
 
 def main():

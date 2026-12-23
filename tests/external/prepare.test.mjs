@@ -222,6 +222,25 @@ test('both raw paths reject aliases hidden before .. and accept real directories
   assert.equal(proxy.requests.length, 0);
 });
 
+test('a directory without search permission cannot disappear through ..', async t => {
+  if (process.getuid() === 0) return t.skip('requires an unprivileged user');
+  const { root, localRoot, prepareExternal, options, destination } = await fixture(t, { 'SKILL.md': spec });
+  const locked = join(root, 'locked');
+  await mkdir(locked, { mode: 0 });
+  await writeFile(join(localRoot, 'demo', 'SKILL.md'), original);
+  await assert.rejects(prepareExternal({ ...options, localRoot, destination: `${locked}/../prepared` }),
+    { code: 'EACCES' });
+  await assert.rejects(prepareExternal({ ...options, localRoot: `${locked}/../inputs` }),
+    { code: 'EACCES' });
+  await assertAbsent(destination);
+});
+
+test('filesystem errors retain their native code across the Node API', async t => {
+  const { root, prepareExternal, options } = await fixture(t, { 'SKILL.md': spec });
+  await assert.rejects(prepareExternal({ ...options, destination: join(root, 'x'.repeat(256)) }),
+    { code: 'ENAMETOOLONG' });
+});
+
 test('Node reports a missing Python separately from a missing local file', async t => {
   const { prepareExternal, root, options, destination } = await fixture(t, { 'SKILL.md': spec });
   env(t, 'PATH', root);
@@ -246,12 +265,23 @@ test('the real worker uses HTTPS_PROXY, validates TLS and rejects partial, overs
     requests.push({
       path: req.url, host: req.headers.host, sni: req.socket.servername, auth: req.headers['proxy-authorization'],
     });
-    if (req.url === prefix + 'original.md' || response === 'ok') res.end(original);
+    if (req.url === prefix + 'original.md') res.end(original);
+    else if (response === 'ok') {
+      res.setHeader('Trailer', 'X-Test');
+      res.write(original);
+      res.addTrailers({ 'X-Test': 'complete' });
+      res.end();
+    }
     else if (response === 'short') res.end(original.subarray(0, -1));
     else if (response === 'long') res.end(Buffer.alloc(original.length + 1));
     else if (response === 'broken') {
       res.writeHead(200, { 'Content-Length': original.length });
       res.write(original.subarray(0, -1), () => res.destroy());
+    } else if (response === 'unfinished chunked') {
+      res.socket.end(Buffer.concat([
+        Buffer.from(`HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n${original.length.toString(16)}\r\n`),
+        original, Buffer.from('\r\n0\r\n'),
+      ]));
     } else res.writeHead(302, { Location: 'https://raw.githubusercontent.com/redirected' }).end();
   });
   const originPort = await start(t, origin);
@@ -259,7 +289,7 @@ test('the real worker uses HTTPS_PROXY, validates TLS and rejects partial, overs
   env(t, 'SSL_CERT_FILE', certPath);
   env(t, 'NODE_USE_ENV_PROXY', '1');
 
-  for (const bad of ['short', 'long', 'broken', 'redirect']) {
+  for (const bad of ['short', 'long', 'broken', 'unfinished chunked', 'redirect']) {
     response = bad;
     await assert.rejects(prepareExternal({ ...options, allowDownload: true }), /length|download failed/);
     await assertAbsent(destination);
@@ -267,10 +297,10 @@ test('the real worker uses HTTPS_PROXY, validates TLS and rejects partial, overs
   response = 'ok';
   const result = await prepareExternal({ ...options, allowDownload: true });
   assert.equal(result.files.length, 2);
-  assert.equal(proxy.requests.length, 10);
+  assert.equal(proxy.requests.length, 12);
   assert.deepEqual(new Set(proxy.requests.map(req => req.authorization)), new Set(['Basic dGVzdDpwcm94eSE=']));
   assert.ok(proxy.requests.every(req => req.url === 'raw.githubusercontent.com:443'));
-  assert.deepEqual(requests.map(req => req.path), Array.from({ length: 5 }, () =>
+  assert.deepEqual(requests.map(req => req.path), Array.from({ length: 6 }, () =>
     [prefix + 'original.md', prefix + 'notes.md']).flat());
   assert.ok(requests.every(req => req.host === 'raw.githubusercontent.com' &&
     req.sni === 'raw.githubusercontent.com' && req.auth === undefined));
