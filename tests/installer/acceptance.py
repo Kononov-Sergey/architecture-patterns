@@ -176,16 +176,22 @@ class Archives(unittest.TestCase):
                                   capture_output=True, text=True, timeout=20, preexec_fn=deny_ip_sockets)
 
         receipt = home / ".k-skills/state/receipt.json"
-        observed = []
+        previous_id = None
 
-        def observe():
+        def observe(committed=False):
+            nonlocal previous_id
             if not receipt.exists():
+                self.assertIsNone(previous_id)
+                self.assertFalse(committed)
                 return
             record = json.loads(receipt.read_bytes())
             tx_id = record["txId"]
-            if not observed or tx_id != observed[-1]:
-                self.assertNotIn(tx_id, observed)
-                observed.append(tx_id)
+            if committed:
+                self.assertNotIn(tx_id, self.seen_transactions)
+                self.seen_transactions.add(tx_id)
+                previous_id = tx_id
+            else:
+                self.assertEqual(tx_id, previous_id)
             snapshot = receipt.parent / f"snapshot.{tx_id}.json"
             self.assertEqual(build.sha(snapshot.read_bytes()), record["snapshotHash"])
             self.assertEqual(json.loads(snapshot.read_bytes())["txId"], tx_id)
@@ -212,7 +218,7 @@ class Archives(unittest.TestCase):
                     terminal.send("y" if consent else "n")
                 code, result = terminal.finish()
             self.assertEqual(code, 0 if consent else 3, result)
-            observe()
+            observe(committed=consent and not noop)
             return result
 
         v2, v3 = self.archives
@@ -276,6 +282,12 @@ class Archives(unittest.TestCase):
         self.assertEqual(list((home / "old-workspace").iterdir()), [])
         self.assertEqual(run(v3, "verify").returncode, 1)
         self.assertEqual(run(v3, "verify", *options).returncode, 0)
+        workspace_script = workspace / ".cursor/skills/babysit-pr/scripts/pr-wait"
+        saved_receipt = receipt.read_bytes()
+        prior_tx_id = json.loads(saved_receipt)["txId"]
+        prior_snapshot = receipt.parent / f"snapshot.{prior_tx_id}.json"
+        saved_snapshot = prior_snapshot.read_bytes()
+        workspace_script.unlink()
         crash = """
 import { buildPlan, discoverClients } from './installer/plan.mjs';
 import { loadRelease, prepareSelection } from './installer/release.mjs';
@@ -294,7 +306,7 @@ const context = { env, home, clients, release, hook: (label) => {
 await withLocks(home, [root], 'exclusive', async () => {
   const receipt = await readReceipt(context);
   const prepared = await prepareSelection(release, ['babysit-pr']);
-  const plan = await buildPlan({ ...context, action: 'reinstall', receipt, prepared,
+  const plan = await buildPlan({ ...context, action: 'restore', receipt, prepared,
     selection: [{ client, scope, id: 'babysit-pr' }] });
   await applyPlan(context, plan, prepared, () => {});
 });
@@ -305,6 +317,7 @@ await withLocks(home, [root], 'exclusive', async () => {
         self.assertEqual(interrupted.returncode, -9, interrupted.stderr)
         active = home / ".k-skills-journal.json"
         self.assertTrue(active.exists())
+        self.assertTrue(workspace_script.exists())
         with Terminal(command(v3), env, cwd) as terminal:
             terminal.expect("Действие:")
             terminal.send("6")
@@ -319,7 +332,11 @@ await withLocks(home, [root], 'exclusive', async () => {
             status, details = terminal.finish()
         self.assertEqual(status, 0, details)
         self.assertFalse(active.exists())
+        self.assertFalse(workspace_script.exists())
+        self.assertEqual(receipt.read_bytes(), saved_receipt)
+        self.assertEqual(prior_snapshot.read_bytes(), saved_snapshot)
         observe()
+        wizard(v3, 5, ("cursor / workspace / babysit-pr",), arguments=options)
 
         external = ("codex / user / obsidian-cli",)
         wizard(v3, 1, external, arguments=(*options, "--local-external", str(self.originals)))
@@ -338,4 +355,5 @@ await withLocks(home, [root], 'exclusive', async () => {
                 for p in sorted([*(home / ".agents").rglob("*"), *workspace.rglob("*")]) if p.is_file()]
 
     def test_two_clean_homes_and_archives(self):
+        self.seen_transactions = set()
         self.assertEqual(self.exercise("first"), self.exercise("second"))

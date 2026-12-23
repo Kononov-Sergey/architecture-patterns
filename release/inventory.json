@@ -12,7 +12,7 @@
     "installer/release.mjs": "e30a2ff819964d0bd9ef6f41b0b2f2d5684fa7fca2e8d6f85418fff420337b58",
     "installer/state.mjs": "878bbccd18eab4b50b1938438d827b42195243607e15790461e75e4838a70931",
     "installer/transaction.mjs": "e99d310198812c23c968e15e77bcb02c49169a50ef515fa55135857150291df1",
-    "installer/verify.mjs": "133730c77e3e69e1edfbbdfd643ff74730f2dc7b6db83156d6305fc97e514162",
+    "installer/verify.mjs": "93c61ca5b57081512c5a6018ba47f9abfc7ef1c5bd2e19fbee95997a6e695bff",
     "release/manifest.json": "b11fd553bd6270ed08aa7d0079eaf3bf035130411cdbdaed53f87d7ab69d62ae",
     "release/manifest.schema.json": "815c2a477cee42fb1f89b87e57ec4fb7ceef140d63fbde04f689cf6729c9aee1",
     "release/package.json": "0c24498d7862a9a91a7e05030697e5d0eadda1fc0bf5303e07d210316a5b0af3",

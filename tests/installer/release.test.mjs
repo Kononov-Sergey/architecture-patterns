@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import test from 'node:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { verifyBundledMarkup } from '../../installer/verify.mjs';
 import { compareVersions, loadRelease, parseReleaseManifest } from '../../installer/release.mjs';
 
 const manifest = JSON.parse(await readFile(new URL('../../release/manifest.json', import.meta.url)));
@@ -33,5 +37,23 @@ test('rejects undefined schema, invalid roles, executable mode drift and unresol
     const input = structuredClone(manifest);
     mutate(input);
     assert.throws(() => parse(input));
+  }
+});
+
+test('markup distinguishes YAML comments from actual descriptions', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'k-skills-markup-'));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  await symlink(fileURLToPath(new URL('../../validators', import.meta.url)), join(root, 'validators'));
+  await mkdir(join(root, 'demo'));
+  const entry = { id: 'demo', source: 'bundled', sourceDir: 'demo', files: [{ path: 'SKILL.md' }] };
+  const release = { root, components: new Map([[entry.id, entry]]),
+    sources: new Map([['bundled', { distribution: 'repack' }]]) };
+  for (const [description, valid] of [
+    ['# comment', false], ['"" # comment', false], ["'' # comment", false],
+    ['> # comment', false], ['> # comment\n  real text', true],
+    ['"A # literal" # comment', true], ["'Valid text' # comment", true], ['Plain # comment', true],
+  ]) {
+    await writeFile(join(root, 'demo/SKILL.md'), '---\nname: demo\ndescription: ' + description + '\n---\n');
+    assert.equal((await verifyBundledMarkup(release)).length === 0, valid, description);
   }
 });

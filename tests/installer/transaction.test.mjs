@@ -278,3 +278,21 @@ test('created directories clear inherited setgid and remain rollbackable', async
   assert.deepEqual(await readdir(agentDir), []);
   assert.equal((await stat(agentDir)).mode & 0o7777, 0o2700);
 });
+
+test('EXDEV at replacement preserves the previous committed snapshot', async (t) => {
+  const { context, prepared, plan, home } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  const receipt = await readReceipt(context);
+  const paths = statePaths(home);
+  const oldReceipt = await readFile(paths.receipt);
+  const oldSnapshot = await readFile(paths.snapshot(receipt.txId));
+  const reinstall = await plan('reinstall', receipt);
+  const failure = Object.assign(new Error('injected EXDEV'), { code: 'EXDEV' });
+  const hook = (label, path) => {
+    if (label === 'before-rename' && path.endsWith('/scripts/pr-wait')) throw failure;
+  };
+  await assert.rejects(applyPlan({ ...context, hook }, reinstall, prepared, () => {}), failure);
+  assert.deepEqual(await readFile(paths.receipt), oldReceipt);
+  assert.deepEqual(await readFile(paths.snapshot(receipt.txId)), oldSnapshot);
+  assert.equal(await hasJournal(home), false);
+});
