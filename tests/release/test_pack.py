@@ -6,6 +6,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -107,6 +108,9 @@ class PackTests(unittest.TestCase):
         for byte, reason in [(148, "checksum"), (99, "hidden tar name"), (345, "hidden tar name")]:
             changed = bytearray(tar)
             changed[byte] = ord("x")
+            if byte != 148:
+                changed[148:156] = b" " * 8
+                changed[148:156] = f"{sum(changed[:512]):06o}\0 ".encode("ascii")
             cases.append((changed, reason))
         self.assertNotEqual(first_end, 512 + first.size)
         changed = bytearray(tar)
@@ -138,6 +142,9 @@ class PackTests(unittest.TestCase):
                 b.verify_archive(data, self.inventory)
         with self.assertRaisesRegex(b.Invalid, "expansion limit"):
             b.verify_archive(self.archive, self.inventory, 512)
+        with patch.object(b, "MAX_GZIP", len(self.archive) - 1), \
+                self.assertRaisesRegex(b.Invalid, "compressed archive size limit"):
+            b.verify_archive(self.archive, self.inventory)
 
     def test_bundled_input_mutations(self):
         with tempfile.TemporaryDirectory(dir=self.work) as tmp:
@@ -182,6 +189,11 @@ class PackTests(unittest.TestCase):
             with self.assertRaisesRegex(b.Invalid, "file set mismatch"):
                 b.checked_inputs(root)
             extra.unlink()
+            extra_directory = root / "skills/additional-skill"
+            extra_directory.mkdir()
+            with self.assertRaisesRegex(b.Invalid, "bundled directory set mismatch"):
+                b.checked_inputs(root)
+            extra_directory.rmdir()
             directory = skill.parent
             moved = root / "moved"
             directory.rename(moved)
@@ -242,11 +254,78 @@ class PackTests(unittest.TestCase):
                       {"version": "1.0.0"}, {"license": "MIT"}]:
             with self.subTest(extra=extra), self.assertRaisesRegex(b.Invalid, "npm package metadata"):
                 b.validate_package({**package, **extra}, validator, lock, manifest, bundled)
-        for key, value in [("integrity", ""), ("resolved", "https://private.invalid/p.tgz")]:
+        for key, value in [("integrity", ""), ("integrity", None), ("version", None),
+                           ("resolved", None), ("resolved", "https://private.invalid/p.tgz")]:
             changed = copy.deepcopy(lock)
             changed["packages"]["node_modules/markdown-it"][key] = value
             with self.subTest(key=key), self.assertRaisesRegex(b.Invalid, "unpinned npm dependency"):
                 b.validate_package(package, validator, changed, manifest, bundled)
+        changed = copy.deepcopy(lock)
+        del changed["packages"]["node_modules/markdown-it"]["version"]
+        with self.assertRaisesRegex(b.Invalid, "unpinned npm dependency"):
+            b.validate_package(package, validator, changed, manifest, bundled)
+        for path in [("packages",), ("packages", ""), ("packages", "", "dependencies")]:
+            changed = copy.deepcopy(lock)
+            node = changed
+            for key in path[:-1]:
+                node = node[key]
+            del node[path[-1]]
+            with self.subTest(path=path), self.assertRaisesRegex(b.Invalid, "invalid lock"):
+                b.validate_package(package, validator, changed, manifest, bundled)
+        with self.assertRaisesRegex(b.Invalid, "validator metadata mismatch"):
+            b.validate_package(package, {}, lock, manifest, bundled)
+
+    def test_stage_rejects_mode_and_byte_changes(self):
+        with tempfile.TemporaryDirectory(dir=self.work) as tmp:
+            stage = Path(tmp)
+            payload = {"skills/demo/SKILL.md": (0o600, b"demo")}
+            b.materialize(stage, payload)
+            b.verify_stage(stage, payload)
+            path = stage / "skills/demo/SKILL.md"
+            path.chmod(0o644)
+            with self.assertRaisesRegex(b.Invalid, "staging file mismatch"):
+                b.verify_stage(stage, payload)
+            path.chmod(0o600)
+            path.write_bytes(b"edit")
+            with self.assertRaisesRegex(b.Invalid, "staging file mismatch"):
+                b.verify_stage(stage, payload)
+            with self.assertRaisesRegex(b.Invalid, "file size limit"):
+                b.regular_file(stage, "skills/demo/SKILL.md", 3)
+
+    def test_cli_exit_codes_and_paths(self):
+        with tempfile.TemporaryDirectory(dir=self.work) as tmp:
+            temp = Path(tmp)
+            root = temp / "parent/checkout"
+            root.mkdir(parents=True)
+            copy_inputs(root)
+            alias = temp / "alias"
+            alias.symlink_to(root.parent)
+            invoked = alias / "checkout/release/build.py"
+            out = temp / "preview"
+            out_link = temp / "link"
+            out_link.symlink_to(out)
+            empty = temp / "empty-cache"
+            empty.mkdir()
+            for args, code, message in [
+                (["--check"], 0, "OK K-Skills preview"),
+                (["--out", out], 2, "--out and --cache must be supplied together"),
+                (["--out", out_link, "--cache", self.cache], 1, "new directory"),
+                (["--out", alias / "checkout/preview", "--cache", self.cache], 1, "outside the checkout"),
+                (["--out", out, "--cache", alias / "checkout"], 1, "cache must be outside"),
+                (["--prime-cache", alias / "checkout/cache"], 1, "cache must be outside"),
+                (["--out", out, "--cache", temp / "missing"], 2, "prepared npm cache is unavailable"),
+                (["--out", out, "--cache", empty], 2, "npm ci failed"),
+            ]:
+                with self.subTest(args=args):
+                    result = subprocess.run([sys.executable, "-B", invoked, *args], cwd=temp,
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    self.assertIn(message, result.stdout + result.stderr)
+                    if message == "npm ci failed":
+                        self.assertNotIn(str(empty), result.stderr)
+            self.assertFalse(out.exists())
+            self.assertFalse((root / "preview").exists())
+            self.assertFalse((root / "cache").exists())
 
 
     def test_validator_outside_checkout_without_network(self):

@@ -2,6 +2,7 @@ import copy
 import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from release import build as b
 
@@ -46,7 +47,6 @@ class ManifestTests(unittest.TestCase):
             (("release",), "^1.0.0"), (("release",), "1.0.0-01"),
             (("profile", "roles"), [{}]), (("profile", "roles"), ["r", "r"]),
             (("components", 0, "validator"), "sh -c echo"),
-            (("components", 0, "kind"), "skill"),
             (("components", 0, "files", 0, "mode"), "0755"),
             (("components", 0, "files", 0, "slot"), "skills"),
             (("components", 0, "files", 0, "bytes"), b.MAX_FILE + 1),
@@ -56,6 +56,8 @@ class ManifestTests(unittest.TestCase):
             cases += [(("sources", 0, field), value) for value in [
                 "bad", "http://example.invalid", "file:///tmp/x", "https://u:p@example.invalid",
                 "https://127.0.0.1", "https://[::1]", "https://foo.local", "https://0x7f000001",
+                "https://127.0x1", "https://0x7f.0x0.0x0.0x1", "https://127.0.0.0x1",
+                "https://169.254.0xa9fe", "https://example.com..", "https://example.com:0",
             ]]
         for path, value in cases:
             data = copy.deepcopy(CASES["valid"])
@@ -65,6 +67,24 @@ class ManifestTests(unittest.TestCase):
             node[path[-1]] = value
             with self.subTest(path=path, value=value), self.assertRaises(b.Invalid):
                 b.validate_manifest(data, SCHEMA)
+
+    def test_skill_and_validator_semantics(self):
+        data = copy.deepcopy(CASES["valid"])
+        component = data["components"][0]
+        component["validator"] = "architecture-patterns"
+        with self.assertRaisesRegex(b.Invalid, "unexpected validator"):
+            b.validate_manifest(data, SCHEMA)
+        component.update(validator=None, kind="skill")
+        component["files"][0]["slot"] = "skills"
+        data["profile"]["templates"] = []
+        with self.assertRaisesRegex(b.Invalid, "missing SKILL.md"):
+            b.validate_manifest(data, SCHEMA)
+
+    def test_manifest_budgets(self):
+        for limit in ("MAX_FILES", "MAX_TOTAL"):
+            with self.subTest(limit=limit), patch.object(b, limit, 0), \
+                    self.assertRaisesRegex(b.Invalid, "manifest file budget exceeded"):
+                b.validate_manifest(CASES["valid"], SCHEMA)
 
     def test_remote_schema_refs_and_node_minimum(self):
         for key in ("$ref", "$dynamicRef"):

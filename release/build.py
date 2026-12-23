@@ -136,14 +136,15 @@ def public_https(value):
         if not (parsed.scheme == "https" and host and parsed.username is None
                 and parsed.password is None and not re.search(r"[\\\x00-\x20\x7f]", value)):
             return False
-        _ = parsed.port
+        if parsed.port == 0:
+            return False
         try:
             address = ipaddress.ip_address(host)
             return address.is_global and not address.is_multicast and "%" not in host
         except ValueError:
-            labels = host.rstrip(".").split(".")
+            labels = host.removesuffix(".").split(".")
             return (len(labels) >= 2 and labels[-1] not in {"local", "localhost", "internal", "lan", "home"}
-                    and not labels[-1].isdigit()
+                    and re.fullmatch(r"(?:[a-z]{2,}|xn--[a-z0-9-]{1,59})", labels[-1])
                     and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
                             for label in labels))
     except ValueError:
@@ -349,16 +350,23 @@ def validate_package(package, validator, lock, manifest, bundled):
         "dependencies": {"markdown-it": "15.2.0"}, "bundleDependencies": ["markdown-it"],
     }
     require(package == expected and package["private"] is True, "unexpected npm package metadata")
-    require(validator["dependencies"] == expected["dependencies"]
-            and validator["engines"] == expected["engines"], "validator metadata mismatch")
-    require(lock["lockfileVersion"] == 3 and len(lock["packages"]) == 8
-            and lock["packages"][""]["dependencies"] == expected["dependencies"], "invalid lock root")
-    for path, item in lock["packages"].items():
+    require(isinstance(validator, dict) and validator.get("dependencies") == expected["dependencies"]
+            and validator.get("engines") == expected["engines"], "validator metadata mismatch")
+    require(isinstance(lock, dict) and lock.get("lockfileVersion") == 3, "invalid npm lock version")
+    packages = lock.get("packages")
+    require(isinstance(packages, dict) and len(packages) == 8, "invalid lock package set")
+    lock_root = packages.get("")
+    require(isinstance(lock_root, dict) and lock_root.get("dependencies") == expected["dependencies"],
+            "invalid lock root")
+    for path, item in packages.items():
         if path:
+            require(isinstance(item, dict), "invalid npm locked package")
+            version, integrity, resolved = (item.get(key) for key in ("version", "integrity", "resolved"))
             require(re.fullmatch(rf"node_modules/{PART}", path)
-                    and re.fullmatch(r"sha512-[A-Za-z0-9+/]+={0,2}", item.get("integrity", ""))
-                    and re.fullmatch(r"https://registry\.npmjs\.org/[A-Za-z0-9._/-]+\.tgz",
-                                     item.get("resolved", "")),
+                    and isinstance(version, str) and version.strip()
+                    and isinstance(integrity, str) and re.fullmatch(r"sha512-[A-Za-z0-9+/]+={0,2}", integrity)
+                    and isinstance(resolved, str)
+                    and re.fullmatch(r"https://registry\.npmjs\.org/[A-Za-z0-9._/-]+\.tgz", resolved),
                     "non-public or unpinned npm dependency")
 
 
@@ -518,11 +526,14 @@ def verify_validator(payload, directory, env):
 
 
 def build(root, cache, out=None):
+    root_real = root.resolve()
+    cache = cache.resolve()
+    require(not cache.is_relative_to(root_real), "cache must be outside the checkout")
     if out is not None:
-        require(not out.exists() and not out.is_symlink() and not out.is_relative_to(root),
+        out = out.parent.resolve() / out.name
+        require(not out.exists() and not out.is_symlink() and not out.is_relative_to(root_real),
                 "output must be a new directory outside the checkout")
         require(cache.is_dir(), "prepared npm cache is unavailable")
-    require(not cache.is_relative_to(root), "cache must be outside the checkout")
     payload, package, lock, dependencies_pin = checked_inputs(root)
     with tempfile.TemporaryDirectory(prefix="k-skills-") as work:
         temp = Path(work)
@@ -572,12 +583,9 @@ def main():
         if args.check:
             checked_inputs(ROOT)
         elif args.prime_cache:
-            build(ROOT, args.prime_cache.resolve())
+            build(ROOT, args.prime_cache)
         else:
-            # Resolve the parent even if the output does not exist. Keep its final name
-            # so that an existing symlink is rejected instead of followed.
-            out = args.out.parent.resolve() / args.out.name
-            build(ROOT, args.cache.resolve(), out)
+            build(ROOT, args.cache, args.out)
     except Invalid as exc:
         print(f"release: {exc}", file=sys.stderr)
         return 2 if str(exc) == "prepared npm cache is unavailable" else 1
