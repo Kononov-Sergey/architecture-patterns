@@ -284,6 +284,7 @@ def validate_external(catalog, components, sources):
 
 
 def validate_release(manifest, catalog):
+    require(manifest["schema"] == 2, "installer preview requires manifest schema 2")
     sources = index(manifest["sources"])
     components = index(manifest["components"])
     bundled_id = "k-skills-bundled"
@@ -307,6 +308,7 @@ def validate_release(manifest, catalog):
     require(len(bundled) == 43 and len(files) == 292
             and sum(f["path"].startswith("LICENSE") for f in files) == 41,
             "unexpected bundled release counts")
+    require(sum(entry["mode"] == "0700" for entry in files) == 1, "expected exactly one executable skill file")
     validate_external(catalog, external, sources)
     require(sum(len(item["files"]) for item in external.values()) == 16, "unexpected external count")
     return bundled
@@ -560,6 +562,11 @@ def verify_archive(archive, inventory, max_tar=MAX_TAR):
 def verify_validator(payload, directory, env):
     directory.mkdir()
     materialize(directory, payload)
+    run(["node", "--no-global-search-paths", "--input-type=module", "-e",
+         "import { loadRelease } from './installer/release.mjs';"
+         "import { verifyBundledMarkup } from './installer/verify.mjs';"
+         "const problems = await verifyBundledMarkup(await loadRelease());"
+         "if (problems.length) throw new Error(problems.join('\\n'));"], directory, env)
     run(["node", "--no-global-search-paths", "validators/check.mjs",
          "--root", "skills/architecture-patterns"], directory, env)
 

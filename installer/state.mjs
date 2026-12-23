@@ -174,6 +174,7 @@ export async function syncExistingParent(path, home) {
 
 export async function withLocks(home, roots, mode, run) {
   const opened = new Map();
+  const identities = [];
   try {
     for (const path of new Set([home, ...roots])) {
       const before = await inspectPathChain(path, home, { directory: true });
@@ -181,6 +182,7 @@ export async function withLocks(home, roots, mode, run) {
       const file = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
       const stat = await file.stat();
       const key = stat.dev + ':' + stat.ino;
+      identities.push([path, key]);
       if (before.ino !== stat.ino || before.dev !== stat.dev || opened.has(key)) {
         await file.close();
         requireThat(before.ino === stat.ino && before.dev === stat.dev, 'Lock directory changed');
@@ -195,8 +197,20 @@ export async function withLocks(home, roots, mode, run) {
       requireThat(result.status !== 42, 'Another K-Skills process holds the lock');
       if (result.status !== 0) throw new Error('flock failed');
     }
-    return await run();
+    requireThat(JSON.stringify(identities) === JSON.stringify(await rootIdentities(home, roots)),
+      'Lock directory changed');
+    return await run(identities);
   } finally {
     await Promise.all([...opened.values()].map((file) => file.close()));
   }
+}
+
+export async function rootIdentities(home, roots) {
+  const result = [];
+  for (const path of new Set([home, ...roots])) {
+    const info = await inspectPathChain(path, home, { directory: true });
+    requireThat(info && info.uid === process.getuid(), 'Untrusted root: ' + path);
+    result.push([path, info.dev + ':' + info.ino]);
+  }
+  return result;
 }

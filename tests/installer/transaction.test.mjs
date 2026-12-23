@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -199,4 +199,52 @@ test('interruption during replacement keeps a known temporary file recoverable',
   assert.equal((await readRecovery(context)).value.phase, 'apply');
   await recover(context, await readRecovery(context));
   assert.deepEqual(await readdir(home), ['bin']);
+});
+
+test('restrictive umask still creates private and traversable directories', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  const install = await plan('install', null);
+  const previous = process.umask(0o700);
+  try {
+    await applyPlan(context, install, prepared, () => {});
+  } finally {
+    process.umask(previous);
+  }
+  assert.equal((await stat(statePaths(home).state)).mode & 0o7777, 0o700);
+  assert.equal(await hasJournal(home), false);
+});
+
+test('existing shared templates parent is compatible with private state', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await mkdir(join(home, '.k-skills/templates'), { recursive: true, mode: 0o755 });
+  assert.equal(await readReceipt(context), null);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  assert.equal((await stat(join(home, '.k-skills'))).mode & 0o7777, 0o755);
+  assert.equal((await stat(statePaths(home).state)).mode & 0o7777, 0o700);
+});
+
+test('rollback and recovery both stop at nested network mounts', async (t) => {
+  const { context, prepared, plan, home, script } = await fixture(t);
+  const mountinfo = '10 1 0:1 / / rw - ext4 root rw\n' +
+    '11 10 0:2 / ' + join(home, '.agents') + ' rw - nfs remote rw\n';
+  crash(context, 'applied-file');
+  const recovery = await readRecovery(context);
+  await assert.rejects(recover({ ...context, mountinfo }, recovery), /Unsupported network filesystem/);
+  assert.equal(await hasJournal(home), true);
+  await recover(context, recovery);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await assert.rejects(planRollback({ ...context, mountinfo }, await readReceipt(context)), /Unsupported network filesystem/);
+  assert.equal((await stat(script)).mode & 0o7777, 0o700);
+});
+
+test('replacement preserves a file that appears after the temporary file is ready', async (t) => {
+  const { context, prepared, plan, home } = await fixture(t);
+  const pending = await plan('install', null);
+  const late = pending.operations[0].path;
+  const hook = async (label, path) => {
+    if (label === 'before-rename' && path === late) await writeFile(late, 'late change', { mode: 0o600 });
+  };
+  await assert.rejects(applyPlan({ ...context, hook }, pending, prepared, () => {}), /File changed/);
+  assert.equal((await readFile(late)).toString(), 'late change');
+  assert.equal(await hasJournal(home), true);
 });

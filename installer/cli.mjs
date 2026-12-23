@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { checkLocal, clientNames, discoverClients, buildPlan, pairKey } from './plan.mjs';
 import { loadRelease, prepareSelection } from './release.mjs';
-import { Conflict, digest, encode, requireThat, withLocks } from './state.mjs';
+import { Conflict, digest, encode, requireThat, rootIdentities, withLocks } from './state.mjs';
 import { applyPlan, hasJournal, planRollback, readReceipt, readRecovery, recover } from './transaction.mjs';
 import { verifyEntries, verifyInstallation } from './verify.mjs';
 
@@ -135,13 +135,15 @@ async function wizard(context, options, io) {
     requireThat(action, 'Выбор отменён');
     if (action === 'verify') return diagnose(context, io);
     if (action === 'recover') {
+      const roots = await rootIdentities(context.home, context.lockRoots);
       const displayed = await readRecovery(context);
       if (!displayed) {
         write('Активного журнала нет.');
         return 0;
       }
       await confirm(displayed.committed ? 'Завершить уборку зафиксированной операции?' : 'Вернуть прежнее состояние?');
-      await withLocks(context.home, context.lockRoots, 'exclusive', async () => {
+      await withLocks(context.home, context.lockRoots, 'exclusive', async (lockedRoots) => {
+        requireThat(digest(encode(roots)) === digest(encode(lockedRoots)), 'Корень изменился');
         const current = await readRecovery(context);
         requireThat(current && digest(encode(current)) === digest(encode(displayed)),
           'Состояние изменилось. Запустите мастер для нового подтверждения.');
@@ -155,10 +157,14 @@ async function wizard(context, options, io) {
     const selection = action === 'rollback' ? [] : await select(action, receipt, context, ask, write);
     const makePlan = async (prior, prepared) => action === 'rollback' ? planRollback(context, prior) :
       buildPlan({ ...context, action, selection, receipt: prior, prepared });
+    let roots = await rootIdentities(context.home, context.lockRoots);
     let plan = await makePlan(receipt);
     let prepared = plan.prepared ?? new Map();
-    if (plan.needed.length) {
-      const remote = plan.needed.filter((id) => context.release.catalog[id]);
+    const staged = new Set();
+    async function prepareMissing(candidate) {
+      const missing = candidate.needed.filter((id) => !staged.has(id));
+      if (!missing.length) return candidate;
+      const remote = missing.filter((id) => context.release.catalog[id]);
       let allowDownload = false;
       if (remote.length && options.localRoot === undefined) {
         for (const id of remote) {
@@ -168,10 +174,13 @@ async function wizard(context, options, io) {
         await confirm('Разрешить загрузку внешних материалов?');
         allowDownload = true;
       }
-      prepared = await prepareSelection(context.release, plan.needed,
+      const materials = await prepareSelection(context.release, missing,
         { home: context.home, localRoot: options.localRoot, allowDownload });
-      plan = await makePlan(receipt, prepared);
+      for (const [key, bytes] of materials) prepared.set(key, bytes);
+      for (const id of missing) staged.add(id);
+      return makePlan(candidate.before, prepared);
     }
+    plan = await prepareMissing(plan);
     if (emptyPlan(plan)) {
       write('Изменений нет.');
       return 0;
@@ -180,11 +189,13 @@ async function wizard(context, options, io) {
       displayPlan(plan, write);
       if (plan.downgrades.length) await confirm('Разрешить понижение версии ' + plan.downgrades.join(', ') + '?');
       await confirm('Применить этот план?');
-      const current = await withLocks(context.home, context.lockRoots, 'exclusive', async () => {
+      const current = await withLocks(context.home, context.lockRoots, 'exclusive', async (lockedRoots) => {
         requireThat(!await hasJournal(context.home), 'Сначала завершите прерванную операцию');
         context.clients = await discoverClients(context.env, options.roots);
         const recomputed = await makePlan(await readReceipt(context), prepared);
-        if (planHash(recomputed) !== planHash(plan)) return recomputed;
+        if (planHash(recomputed) !== planHash(plan) || digest(encode(lockedRoots)) !== digest(encode(roots))) {
+          return { plan: recomputed, roots: lockedRoots };
+        }
         const affected = changedPairs(plan);
         const includeDependencies = (entry) => {
           for (const dependency of entry.requires) {
@@ -205,17 +216,13 @@ async function wizard(context, options, io) {
       });
       if (!current) break;
       write('Состояние изменилось. Требуется новое подтверждение.');
-      if (emptyPlan(current)) {
+      roots = current.roots;
+      plan = await prepareMissing(current.plan);
+      if (emptyPlan(plan)) {
         write('Изменений нет.');
         return 0;
       }
-      if (action !== 'rollback') {
-        requireThat(current.operations.every((op) => !op.after ||
-          prepared.has(op.key.split('/')[1] + '/' + op.sourcePath)), 'Требуется заново подготовить материалы');
-      } else {
-        prepared = current.prepared;
-      }
-      plan = current;
+      if (action === 'rollback') prepared = plan.prepared;
     }
     write('Готово.');
     return 0;

@@ -11,6 +11,67 @@ import { hasJournal, readReceipt, rollbackAvailable } from './transaction.mjs';
 
 const execute = promisify(execFile);
 
+function checkMarkup(markdown, path, componentRoot, entry, files, entries, release, parseMarkdown) {
+  const notices = [];
+  const problems = [];
+  if (path === join(componentRoot, 'SKILL.md')) {
+    const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown)?.[1] ?? '';
+    const name = /^name:[ \t]*(.*)$/m.exec(header)?.[1].trim().replace(/^(['"])(.*?)\1$/, '$2');
+    const description = /^description:[ \t]*([^\r\n]*)([\r\n]+(?:[ \t]+[^\r\n]*[\r\n]*)*)/m.exec(header + '\n');
+    const inline = description?.[1].trim();
+    const text = /^[>|][+-]?$/.test(inline ?? '') ? description[2].trim() : inline?.replace(/^(['"])(.*?)\1$/, '$2').trim();
+    if (name !== entry.id || !text) problems.push(path + ': неверные метаданные скилла');
+  }
+  const exists = (names, target) => target === '' || names.has(target) ||
+    [...names].some((name) => name.startsWith(target + '/'));
+  for (const { dest: href } of parseMarkdown(markdown).links) {
+    if (!href || href.startsWith('#') || /^(?:https?:\/\/|mailto:)/i.test(href)) continue;
+    let decoded;
+    try {
+      decoded = decodeURIComponent(href.split(/[?#]/)[0]);
+    } catch {
+      decoded = null;
+    }
+    const unsafe = !decoded || /^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(decoded) || /[\\\u0000-\u001f]/.test(decoded);
+    const target = unsafe ? null : resolve(dirname(path), decoded);
+    const parent = dirname(componentRoot);
+    if (!target || target === parent || !within(parent, target)) {
+      problems.push(path + ': недопустимая ссылка ' + href);
+    } else if (within(componentRoot, target)) {
+      if (!exists(files, relative(componentRoot, target))) problems.push(path + ': отсутствует цель ссылки ' + href);
+    } else {
+      const [neighbor, ...tail] = relative(parent, target).split('/');
+      const installed = entries.find((other) => other.id === neighbor && other.client === entry.client &&
+        other.root === entry.root && other.scope === entry.scope && other.kind === entry.kind);
+      const known = installed ?? release.components.get(neighbor);
+      if (!known || !exists(new Set(known.files.map((file) => file.path)), tail.join('/')) ||
+        (!installed && entry.requires.some(({ id }) => id === neighbor))) {
+        problems.push(path + ': отсутствует цель ссылки ' + href);
+      } else if (!installed) {
+        notices.push(path + ': соседний компонент не установлен: ' + neighbor);
+      }
+    }
+  }
+  return { notices, problems };
+}
+
+export async function verifyBundledMarkup(release) {
+  const { parseMarkdown } = await import(pathToFileURL(join(release.root, 'validators/check.mjs')).href);
+  const bundled = [...release.components.values()].filter((entry) => release.sources.get(entry.source).distribution === 'repack');
+  const problems = [];
+  for (const entry of bundled) {
+    const componentRoot = join(release.root, entry.sourceDir);
+    const files = new Set(entry.files.map((file) => file.path));
+    for (const file of entry.files.filter(({ path }) => path.endsWith('.md'))) {
+      const path = join(componentRoot, file.path);
+      const input = await readOrdinary(path, release.root, fileLimit);
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(input.bytes);
+      problems.push(...checkMarkup(text, path, componentRoot, entry, files, bundled, release, parseMarkdown).problems);
+    }
+  }
+  return problems;
+}
+
 export async function verifyEntries(context, entries, affected) {
   const { home, release, clients, env } = context;
   await validateEntries(entries, clients, release);
@@ -53,27 +114,9 @@ export async function verifyEntries(context, entries, affected) {
       if (!file.path.endsWith('.md')) continue;
       const input = await readOrdinary(path, home, fileLimit);
       const markdown = new TextDecoder('utf-8', { fatal: true }).decode(input.bytes);
-      if (file.path === 'SKILL.md') {
-        const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown)?.[1];
-        const name = /^name:[ \t]*(.*)$/m.exec(frontmatter ?? '')?.[1].trim().replace(/^(['"])(.*?)\1$/, '$2');
-        const description = /^description:[ \t]*([^\r\n]*)/m.exec(frontmatter ?? '')?.[1].trim();
-        if (name !== entry.id || !description) problems.push(path + ': неверные метаданные скилла');
-      }
-      const parsed = parseMarkdown(markdown);
-      for (const link of parsed.links ?? []) {
-        const href = typeof link === 'string' ? link : link.dest;
-        if (!href || href.startsWith('#') || /^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(href)) continue;
-        const target = resolve(dirname(path), decodeURIComponent(href.split(/[?#]/)[0]));
-        if (within(componentRoot, target) && !files.has(relative(componentRoot, target)) &&
-          ![...files].some((name) => name.startsWith(relative(componentRoot, target) + '/'))) {
-          problems.push(path + ': отсутствует цель ссылки ' + href);
-        } else if (!within(componentRoot, target) && within(dirname(componentRoot), target)) {
-          const neighbor = relative(dirname(componentRoot), target).split('/')[0];
-          if (!entries.some((other) => other.id === neighbor && other.client === entry.client && other.root === entry.root)) {
-            notices.push(path + ': соседний компонент не установлен: ' + neighbor);
-          }
-        }
-      }
+      const report = checkMarkup(markdown, path, componentRoot, entry, files, entries, release, parseMarkdown);
+      problems.push(...report.problems);
+      notices.push(...report.notices);
     }
     if (entry.validator === 'architecture-patterns' && !problems.length) {
       try {

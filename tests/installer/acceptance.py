@@ -1,4 +1,5 @@
 """Offline acceptance of two local archives through npx and a real Linux PTY."""
+import ctypes
 import errno
 import json
 import os
@@ -6,6 +7,7 @@ import pty
 import re
 import select
 import shutil
+import socket
 import stat
 import subprocess
 import tempfile
@@ -16,10 +18,42 @@ from pathlib import Path
 from release import build
 
 
+class SeccompArgument(ctypes.Structure):
+    _fields_ = [("index", ctypes.c_uint), ("operator", ctypes.c_int),
+                ("first", ctypes.c_uint64), ("second", ctypes.c_uint64)]
+
+
+def deny_ip_sockets():
+    # Keep local IPC and netlink available to Node and npm.
+    lib = ctypes.CDLL("libseccomp.so.2")
+    lib.seccomp_init.argtypes = [ctypes.c_uint32]
+    lib.seccomp_init.restype = ctypes.c_void_p
+    lib.seccomp_syscall_resolve_name.argtypes = [ctypes.c_char_p]
+    lib.seccomp_rule_add_array.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int,
+                                          ctypes.c_uint, ctypes.POINTER(SeccompArgument)]
+    lib.seccomp_load.argtypes = [ctypes.c_void_p]
+    lib.seccomp_release.argtypes = [ctypes.c_void_p]
+    allow, deny, equal = 0x7fff0000, 0x00050000 | errno.EACCES, 4
+    context = lib.seccomp_init(allow)
+    if not context:
+        raise RuntimeError("Cannot initialize the acceptance network filter")
+    try:
+        syscall = lib.seccomp_syscall_resolve_name(b"socket")
+        for family in (socket.AF_INET, socket.AF_INET6):
+            argument = SeccompArgument(0, equal, family, 0)
+            if lib.seccomp_rule_add_array(context, deny, syscall, 1, ctypes.byref(argument)) != 0:
+                raise RuntimeError("Cannot configure the acceptance network filter")
+        if lib.seccomp_load(context) != 0:
+            raise RuntimeError("Cannot activate the acceptance network filter")
+    finally:
+        lib.seccomp_release(context)
+
+
 class Terminal:
     def __init__(self, command, env, cwd):
         self.master, slave = pty.openpty()
-        self.process = subprocess.Popen(command, env=env, cwd=cwd, stdin=slave, stdout=slave, stderr=slave)
+        self.process = subprocess.Popen(command, env=env, cwd=cwd, stdin=slave, stdout=slave, stderr=slave,
+                                        preexec_fn=deny_ip_sockets)
         os.close(slave)
         self.buffer = b""
 
@@ -111,10 +145,11 @@ class Archives(unittest.TestCase):
 
         def run(archive, *args):
             return subprocess.run(command(archive, *args), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                  capture_output=True, text=True, timeout=20)
+                                  capture_output=True, text=True, timeout=20, preexec_fn=deny_ip_sockets)
 
-        def wizard(archive, action, patterns=(), consent=True, downgrade=False, noop=False):
-            with Terminal(command(archive), env, cwd) as terminal:
+        def wizard(archive, action, patterns=(), consent=True, downgrade=False, noop=False,
+                   arguments=(), after_confirmation=None):
+            with Terminal(command(archive, *arguments), env, cwd) as terminal:
                 terminal.expect("Действие:")
                 terminal.send(str(action))
                 if patterns:
@@ -126,6 +161,11 @@ class Archives(unittest.TestCase):
                     terminal.send("y")
                 if not noop:
                     terminal.expect(r"Применить этот план\? \[y/N\]")
+                    if after_confirmation:
+                        after_confirmation()
+                        terminal.send("y")
+                        terminal.expect("Состояние изменилось")
+                        terminal.expect(r"Применить этот план\? \[y/N\]")
                     terminal.send("y" if consent else "n")
                 code, result = terminal.finish()
             self.assertEqual(code, 0 if consent else 3, result)
@@ -145,7 +185,8 @@ class Archives(unittest.TestCase):
         wizard(v2, 1, first_choice)
         self.assertEqual(stat.S_IMODE(script.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE((component / "SKILL.md").stat().st_mode), 0o600)
-        result = subprocess.run([script, "--help"], cwd=cwd, env=env, capture_output=True, check=True)
+        result = subprocess.run([script, "--help"], cwd=cwd, env=env, capture_output=True, check=True,
+                                preexec_fn=deny_ip_sockets)
         self.assertIn(b"usage:", result.stdout)
         current_receipt = receipt.read_bytes()
         self.assertIn("Изменений нет", wizard(v2, 1, first_choice, noop=True))
@@ -179,9 +220,25 @@ class Archives(unittest.TestCase):
         shutil.rmtree(env["NPM_CONFIG_CACHE"])
         self.assertEqual(run(v3, "verify").returncode, 0)
         self.assertEqual(control.read_text(), "outside all destinations")
+        workspace = home / "workspace"
+        workspace.mkdir()
+
+        def move_workspace():
+            workspace.rename(home / "old-workspace")
+            workspace.mkdir()
+
+        options = ("--workspace", f"cursor={workspace}")
+        wizard(v3, 1, ("cursor / workspace / babysit-pr",), arguments=options,
+               after_confirmation=move_workspace)
+        self.assertEqual(list((home / "old-workspace").iterdir()), [])
+        self.assertEqual(run(v3, "verify").returncode, 1)
+        self.assertEqual(run(v3, "verify", *options).returncode, 0)
         self.assertFalse(sentinel.exists())
-        return [(p.relative_to(home), build.sha(p.read_bytes()), stat.S_IMODE(p.stat().st_mode))
-                for p in sorted((home / ".agents").rglob("*")) if p.is_file()]
+        entries = json.loads(receipt.read_bytes())["entries"]
+        for entry in entries:
+            entry["root"] = str(Path(entry["root"]).relative_to(home))
+        return entries, [(p.relative_to(home), build.sha(p.read_bytes()), stat.S_IMODE(p.stat().st_mode))
+                for p in sorted([*(home / ".agents").rglob("*"), *workspace.rglob("*")]) if p.is_file()]
 
     def test_two_clean_homes_and_archives(self):
         self.assertEqual(self.exercise("first"), self.exercise("second"))

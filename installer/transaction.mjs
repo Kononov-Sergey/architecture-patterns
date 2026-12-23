@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
-import { link, lstat, mkdir, open, rename, rmdir, unlink } from 'node:fs/promises';
+import { constants, mkdirSync } from 'node:fs';
+import { link, lstat, open, rename, rmdir, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { currentFile, pairKey, sameFile, validateEntries, validateFileState } from './plan.mjs';
+import { checkLocal, currentFile, pairKey, sameFile, validateEntries, validateFileState } from './plan.mjs';
 import { fields, fileLimit, hashPattern } from './release.mjs';
 import { absolutePath, digest, encode, inspectPathChain, parseStrictJson, readOrdinary,
   requireThat, statePaths, syncDir, syncExistingParent, within } from './state.mjs';
@@ -35,10 +35,11 @@ async function writeTemp(path, data, mode) {
   }
 }
 
-async function replace(path, data, mode, id, hook = () => {}) {
+async function replace(path, data, mode, id, hook = () => {}, recheck = () => {}) {
   const temp = transactionTemp(path, id);
   await writeTemp(temp, data, mode);
   await hook('before-rename', path);
+  await recheck();
   await rename(temp, path);
   await hook('after-rename', path);
   await syncDir(dirname(path));
@@ -50,6 +51,7 @@ async function publish(home, journal, path, hook = () => {}) {
   await hook('before-publication', path);
   await link(temp, path);
   await hook('after-publication', path);
+  await syncDir(home);
   await unlink(temp);
   await syncDir(home);
 }
@@ -70,16 +72,18 @@ async function checkReceipt(receipt, context) {
 
 export async function readReceipt(context) {
   const { home } = context;
-  await checkServiceDirectories(home);
+  await checkServiceDirectories(context);
   const receipt = await readRecord(statePaths(home).receipt, home, limits.receipt);
   await checkReceipt(receipt, context);
   return receipt;
 }
 
-async function checkServiceDirectories(home) {
+async function checkServiceDirectories({ home, mountinfo }) {
+  await checkLocal(statePaths(home).state, mountinfo);
   for (const dir of [join(home, '.k-skills'), statePaths(home).state]) {
     const stat = await inspectPathChain(dir, home, { directory: true });
-    requireThat(!stat || (stat.uid === process.getuid() && (stat.mode & 0o077) === 0),
+    const forbidden = dir === statePaths(home).state ? 0o077 : 0o022;
+    requireThat(!stat || (stat.uid === process.getuid() && (stat.mode & forbidden) === 0),
       'Service directory is not private: ' + dir);
   }
 }
@@ -249,7 +253,13 @@ async function createDir(path, { home }) {
     requireThat(existing.uid === process.getuid() && (existing.mode & 0o7777) === 0o700,
       'Unrecognized created directory: ' + path);
   } else {
-    await mkdir(path, { mode: 0o700 });
+    // Keep umask changes synchronous so no other file creation can interleave.
+    const mask = process.umask(0o077);
+    try {
+      mkdirSync(path, { mode: 0o700 });
+    } finally {
+      process.umask(mask);
+    }
   }
   await syncDir(path);
   await syncDir(dirname(path));
@@ -284,14 +294,30 @@ async function closeJournal(home, journal) {
 }
 
 async function applyFile(op, data, expected, target, context, txId) {
-  requireThat(sameFile(await currentFile(op.path, context.home), expected), 'File changed: ' + op.path);
+  const recheck = async () => {
+    const options = await checkLocal(op.path, context.mountinfo);
+    requireThat(target?.mode !== '0700' || !options.includes('noexec'), 'Executable destination is mounted noexec');
+    requireThat(sameFile(await currentFile(op.path, context.home), expected), 'File changed: ' + op.path);
+  };
+  await recheck();
   if (target === null) {
     await unlink(op.path);
     await syncDir(dirname(op.path));
     return;
   }
   requireThat(data && data.length === target.bytes && digest(data) === target.sha256, 'Missing verified bytes: ' + op.path);
-  await replace(op.path, data, parseInt(target.mode, 8), txId, context.hook);
+  await replace(op.path, data, parseInt(target.mode, 8), txId, context.hook, recheck);
+}
+
+async function checkOperationMounts(context, data, restoring = false) {
+  for (const path of new Set([...data.affectedDirs, ...data.operations.map((op) => op.path)])) {
+    await checkLocal(path, context.mountinfo);
+  }
+  for (const op of data.operations) {
+    if ((restoring ? op.before : op.after)?.mode !== '0700') continue;
+    requireThat(!(await checkLocal(op.path, context.mountinfo)).includes('noexec'),
+      'Executable destination is mounted noexec: ' + op.path);
+  }
 }
 
 async function classify(context, journal) {
@@ -314,6 +340,7 @@ export async function recover(context, recovery) {
   const { home, hook = () => {} } = context;
   const paths = statePaths(home);
   let { value: journal, twin, committed } = recovery;
+  await checkOperationMounts(context, journal, !committed);
   if (twin) {
     await unlink(twin);
     await syncDir(home);
@@ -404,6 +431,7 @@ export async function applyPlan(context, plan, prepared, verify) {
   requireThat(hash(await readReceipt(context)) === hash(plan.before), 'Receipt changed');
   const txId = randomUUID();
   const snapshot = await buildSnapshot(context, plan, txId);
+  await checkOperationMounts(context, snapshot);
   const snapshotData = encode(snapshot);
   const snapshotHash = digest(snapshotData);
   const after = { schema: 1, txId, entries: plan.after, snapshotHash };
@@ -461,6 +489,7 @@ export async function applyPlan(context, plan, prepared, verify) {
 export async function planRollback(context, receipt) {
   requireThat(receipt, 'No completed transaction to roll back');
   const snapshot = await loadSnapshot(context, receipt.txId, receipt.snapshotHash);
+  await checkOperationMounts(context, snapshot, true);
   requireThat(JSON.stringify(receipt.entries) === JSON.stringify(snapshot.after), 'Receipt and snapshot disagree');
   const prepared = new Map();
   const operations = [];
