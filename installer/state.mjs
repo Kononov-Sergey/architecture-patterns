@@ -1,0 +1,202 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { constants } from 'node:fs';
+import { lstat, open } from 'node:fs/promises';
+import { dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
+
+export const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+export const encode = (value) => Buffer.from(JSON.stringify(value) + '\n');
+
+export class Conflict extends Error {}
+
+export function requireThat(condition, message) {
+  if (!condition) throw new Conflict(message);
+}
+
+export function parseStrictJson(raw, { maxBytes = 2 << 20, canonical = false } = {}) {
+  const bytes = Buffer.from(raw);
+  requireThat(bytes.length <= maxBytes && !bytes.subarray(0, 3).equals(Buffer.from([239, 187, 191])),
+    'JSON exceeds its size limit or contains a BOM');
+  let source;
+  try {
+    source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    JSON.parse(source);
+  } catch {
+    throw new Conflict('Invalid JSON encoding or syntax');
+  }
+  const tokens = /[ \t\r\n]*(?:"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"|true|false|null|-?(?:0|[1-9][0-9]*)|[{}\[\]:,])/gy;
+  let token;
+  let end = 0;
+  function advance() {
+    const match = tokens.exec(source);
+    if (match) {
+      token = match[0].trimStart();
+      end = tokens.lastIndex;
+    } else {
+      requireThat(/^[ \t\r\n]*$/.test(source.slice(end)), 'Invalid JSON token');
+      token = undefined;
+    }
+  }
+  function consume(expected) {
+    requireThat(token === expected, 'Malformed JSON');
+    advance();
+  }
+  function string() {
+    requireThat(token?.startsWith('"'), 'Expected a JSON string');
+    const value = JSON.parse(token);
+    requireThat(value.isWellFormed(), 'Invalid Unicode string');
+    advance();
+    return value;
+  }
+  function value(depth) {
+    requireThat(depth < 100 && token !== undefined, 'Invalid JSON nesting');
+    if (token === '{') {
+      advance();
+      const result = {};
+      if (token !== '}') {
+        while (true) {
+          const key = string();
+          requireThat(!Object.hasOwn(result, key) && !['__proto__', 'constructor', 'prototype'].includes(key),
+            'Duplicate or reserved JSON key');
+          consume(':');
+          result[key] = value(depth + 1);
+          if (token !== ',') break;
+          advance();
+        }
+      }
+      consume('}');
+      return result;
+    }
+    if (token === '[') {
+      advance();
+      const result = [];
+      if (token !== ']') {
+        while (true) {
+          result.push(value(depth + 1));
+          if (token !== ',') break;
+          advance();
+        }
+      }
+      consume(']');
+      return result;
+    }
+    if (token.startsWith('"')) return string();
+    const primitive = JSON.parse(token);
+    requireThat(typeof primitive !== 'number' || Number.isSafeInteger(primitive), 'Invalid JSON integer');
+    advance();
+    return primitive;
+  }
+  advance();
+  const result = value(0);
+  requireThat(token === undefined && (!canonical || bytes.equals(encode(result))), 'Noncanonical JSON');
+  return result;
+}
+
+export function within(root, path) {
+  const suffix = relative(root, path);
+  return suffix === '' || (!isAbsolute(suffix) && suffix !== '..' && !suffix.startsWith('..' + sep));
+}
+
+export function absolutePath(path) {
+  return typeof path === 'string' && path.isWellFormed() && path.startsWith('/') &&
+    path === resolve(path) && normalize(path) === path && !path.includes('\0');
+}
+
+export async function inspectPathChain(path, boundary, { directory = false } = {}) {
+  requireThat(absolutePath(path) && within(boundary, path), 'Path outside authorized root: ' + path);
+  let current = '/';
+  const parts = path.split('/').filter(Boolean);
+  for (const [index, part] of parts.entries()) {
+    current = resolve(current, part);
+    let stat;
+    try {
+      stat = await lstat(current);
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }
+    if (directory || index < parts.length - 1) {
+      requireThat(stat.isDirectory(), 'Expected a real directory: ' + current);
+    } else {
+      requireThat(stat.isFile() && stat.nlink === 1, 'Expected an ordinary single-link file: ' + current);
+    }
+    if (index === parts.length - 1) return stat;
+  }
+  return lstat('/');
+}
+
+export async function readOrdinary(path, root, limit, mode) {
+  const stat = await inspectPathChain(path, root);
+  if (!stat) return null;
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const current = await file.stat();
+    requireThat(current.isFile() && current.nlink === 1 && current.ino === stat.ino &&
+      current.dev === stat.dev && current.size <= limit &&
+      (mode === undefined || ((current.mode & 0o7777) === mode && current.uid === process.getuid())),
+    'Unsafe file or file exceeds limit: ' + path);
+    const buffer = Buffer.alloc(current.size + 1);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset);
+      if (bytesRead === 0) break;
+      offset += bytesRead;
+    }
+    requireThat(offset === current.size, 'File size changed: ' + path);
+    return { bytes: buffer.subarray(0, offset), mode: current.mode & 0o7777 };
+  } finally {
+    await file.close();
+  }
+}
+
+export function statePaths(home) {
+  const state = resolve(home, '.k-skills/state');
+  return {
+    state, receipt: resolve(state, 'receipt.json'),
+    journal: resolve(home, '.k-skills-journal.json'),
+    snapshot: (id) => resolve(state, 'snapshot.' + id + '.json'),
+  };
+}
+
+export async function syncDir(path) {
+  const file = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+}
+
+export async function syncExistingParent(path, home) {
+  while (!(await inspectPathChain(path, home, { directory: true }))) path = dirname(path);
+  await syncDir(path);
+}
+
+export async function withLocks(home, roots, mode, run) {
+  const opened = new Map();
+  try {
+    for (const path of new Set([home, ...roots])) {
+      const before = await inspectPathChain(path, home, { directory: true });
+      requireThat(before && before.uid === process.getuid(), 'Untrusted lock directory: ' + path);
+      const file = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+      const stat = await file.stat();
+      const key = stat.dev + ':' + stat.ino;
+      if (before.ino !== stat.ino || before.dev !== stat.dev || opened.has(key)) {
+        await file.close();
+        requireThat(before.ino === stat.ino && before.dev === stat.dev, 'Lock directory changed');
+      } else {
+        opened.set(key, file);
+      }
+    }
+    for (const [, file] of [...opened].sort(([a], [b]) => a.localeCompare(b))) {
+      const result = spawnSync('flock', ['-n', mode === 'shared' ? '-s' : '-x', '-E', '42', '3'],
+        { stdio: ['ignore', 'ignore', 'pipe', file.fd] });
+      if (result.error) throw result.error;
+      requireThat(result.status !== 42, 'Another K-Skills process holds the lock');
+      if (result.status !== 0) throw new Error('flock failed');
+    }
+    return await run();
+  } finally {
+    await Promise.all([...opened.values()].map((file) => file.close()));
+  }
+}

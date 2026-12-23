@@ -1,8 +1,21 @@
 {
   "inputs": {
+    "external/obsidian-edits.json": "16f02c6e1d7d38a3d2d682c2577d1351d775f55ad1727d4f415c3e732f66ef0f",
+    "external/prepare.mjs": "6b0429e517a3aadfc6e54b3d721d56f074e94a533136b3106ac80dc33d2bfef0",
+    "external/prepare.py": "ae00916d5e9324f983f17aa8f2e9f51aa88e2e48a10cf8a4a0d3b5e977026688",
+    "external/sdk-guide.md": "8c0ffb814404eaa060169f46bbb332ed2182fa0b90e0e6bd628904530256915a",
     "external/sources.json": "ca848687d679b0bb680b80bbc722a0eb330e8b2cac25612818c13541fa4c19b1",
-    "release/manifest.json": "3105bf5d495c43c3a8aaa4caa299ee61505f33f8bc4712cd1ceca6fe54975e5d",
-    "release/package.json": "7d99ab10bf8109ba3aafe44060961c26cd17dc42e2636030ed021ef56723f332",
+    "installer/adapters/index.mjs": "6cc99570ae4b6cd92d26613352583e19fac0b82a0f699adfef139ad641949ed9",
+    "installer/cli.mjs": "dd1e976976fe67291c67fc9cfb36520d93b62a9f01a49a0fabe3206883998ac7",
+    "installer/pins.mjs": "5c64e13b4a5d27badee5b0c7cc39acd18da0aeaaf967b68b8ddb7a9b78bee825",
+    "installer/plan.mjs": "ec2f2ed948d4428fa6ba05a290a6c81f35e88541f97c0ab2d0fc38fe19a98a84",
+    "installer/release.mjs": "e30a2ff819964d0bd9ef6f41b0b2f2d5684fa7fca2e8d6f85418fff420337b58",
+    "installer/state.mjs": "e8b610a9784a73648e23be89bd3bdc17f56cdcca02e7bf7d839edd16eda9d59a",
+    "installer/transaction.mjs": "33b62e559844ccd4ecaa41602d4e684f430cc5cc056ab3b39a16938882cf8bbf",
+    "installer/verify.mjs": "f7f65e8e23d98fd4f804628a62c15b5e0493e3976ec3248a4fef101e19f403b2",
+    "release/manifest.json": "b11fd553bd6270ed08aa7d0079eaf3bf035130411cdbdaed53f87d7ab69d62ae",
+    "release/manifest.schema.json": "815c2a477cee42fb1f89b87e57ec4fb7ceef140d63fbde04f689cf6729c9aee1",
+    "release/package.json": "0c24498d7862a9a91a7e05030697e5d0eadda1fc0bf5303e07d210316a5b0af3",
     "validators/check.mjs": "2d6956caefd7a5bac9f1cf901e8259e74b77850d2fea508ce4ad818a7769a671",
     "validators/package-lock.json": "afdba44c7207e30e88536ed0c6384a75238897ead967bf5aa954341b24f4d7e6",
     "validators/package.json": "dead4653eb459af0665f290d76f87970af53ac9efb5a894b6dce785410144116"

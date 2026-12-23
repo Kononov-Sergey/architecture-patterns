@@ -17,7 +17,7 @@ from release import build as b
 
 
 def copy_inputs(destination):
-    for path in ["skills", "release", "external", "validators"]:
+    for path in ["skills", "release", "external", "validators", "installer"]:
         shutil.copytree(b.ROOT / path, destination / path,
                         ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
 
@@ -40,24 +40,22 @@ class PackTests(unittest.TestCase):
         cls.payload = b.verify_archive(cls.archive, cls.inventory)
 
     def test_inventory_and_reproducibility(self):
-        self.assertEqual(len(self.inventory), 401)
+        self.assertEqual(len(self.inventory), 413)
         self.assertEqual(self.metadata["sha256"], b.sha(self.archive))
         self.assertEqual(self.metadata["inventorySha256"],
                          b.sha((self.output / "pack-inventory.json").read_bytes()))
         self.assertEqual(sum(name.startswith("skills/") for name in self.payload), 292)
         self.assertEqual(sorted(name for name in self.payload if not name.startswith(("skills/", "node_modules/"))),
-                         ["external/sources.json", "manifest.json", "package.json", "validators/check.mjs"])
+                         sorted(b.STATIC_FILES.values()))
         self.assertEqual(self.payload["external/sources.json"][1], (b.ROOT / "external/sources.json").read_bytes())
         self.assertTrue(json.loads(self.payload["package.json"][1])["private"])
-        self.assertTrue(all(mode == (0o600 if name.startswith("skills/") else 0o644)
+        special = {"skills/babysit-pr/scripts/pr-wait": 0o700, b.CLI: 0o755}
+        self.assertTrue(all(mode == special.get(name, 0o600 if name.startswith("skills/") else 0o644)
                             for name, (mode, _) in self.payload.items()))
         with tempfile.TemporaryDirectory(dir=self.work) as tmp:
             root = Path(tmp) / "copy"
             root.mkdir()
             copy_inputs(root)
-            for path in (root / "external").iterdir():
-                if path.name != "sources.json":
-                    path.unlink()
             for name in (".env", ".npmrc", ".agents", "README.md", "SKILL.md"):
                 (root / name).write_text("private sentinel")
             for path in root.rglob("*"):
@@ -342,9 +340,11 @@ class PackTests(unittest.TestCase):
                 self.assertIn(f"OK {package / 'skills/architecture-patterns'}", result.stdout)
                 self.assertEqual(result.stderr, "")
             script = package / "skills/babysit-pr/scripts/pr-wait"
-            self.assertEqual(stat.S_IMODE(script.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(script.stat().st_mode), 0o700)
+            subprocess.run([script, "--help"], cwd=package, env=env, check=True, capture_output=True)
+            script.chmod(0o600)
             with self.assertRaises(PermissionError):
-                subprocess.run([script], cwd=package, env=env, check=True)
+                subprocess.run([script, "--help"], cwd=package, env=env, check=True)
             validator = ["node", "--no-global-search-paths", "validators/check.mjs"]
             missing = subprocess.run([*validator, "--root", "missing"], cwd=package, env=env, capture_output=True)
             self.assertEqual(missing.returncode, 2)

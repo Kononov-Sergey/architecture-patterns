@@ -1,6 +1,6 @@
 {
   "name": "k-skills",
-  "version": "0.0.0-preview.1",
+  "version": "0.0.0-preview.2",
   "private": true,
   "type": "module",
   "os": [
@@ -13,6 +13,18 @@
     "manifest.json",
     "external/sources.json",
     "validators/check.mjs",
+    "external/prepare.mjs",
+    "external/prepare.py",
+    "external/obsidian-edits.json",
+    "external/sdk-guide.md",
+    "installer/adapters/index.mjs",
+    "installer/cli.mjs",
+    "installer/release.mjs",
+    "installer/state.mjs",
+    "installer/plan.mjs",
+    "installer/transaction.mjs",
+    "installer/verify.mjs",
+    "installer/pins.mjs",
     "skills/architecture-patterns/",
     "skills/babysit-pr/",
     "skills/backend-arch-brief/",
@@ -62,5 +74,8 @@
   },
   "bundleDependencies": [
     "markdown-it"
-  ]
+  ],
+  "bin": {
+    "k-skills": "installer/cli.mjs"
+  }
 }
