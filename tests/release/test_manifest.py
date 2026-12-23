@@ -14,6 +14,24 @@ CATALOG = json.loads((b.ROOT / "external/sources.json").read_bytes())
 
 
 class ManifestTests(unittest.TestCase):
+    def test_executable_exception_is_versioned_and_scoped(self):
+        manifest = copy.deepcopy(MANIFEST)
+        component = next(item for item in manifest["components"] if item["id"] == "babysit-pr")
+        executable = next(file for file in component["files"] if file["path"] == "scripts/pr-wait")
+        self.assertEqual(executable["mode"], "0700")
+        manifest["schema"] = 1
+        with self.assertRaises(b.Invalid):
+            b.validate_manifest(manifest, SCHEMA)
+        executable["mode"] = "0600"
+        b.validate_manifest(manifest, SCHEMA)
+        manifest["schema"] = 2
+        with self.assertRaises(b.Invalid):
+            b.validate_manifest(manifest, SCHEMA)
+        executable["mode"] = "0700"
+        manifest["sources"][0]["distribution"] = "external"
+        with self.assertRaisesRegex(b.Invalid, "repacked source"):
+            b.validate_manifest(manifest, SCHEMA)
+
     def test_strict_json(self):
         for raw in [*(v.encode() for v in CASES["invalidJson"]),
                     br'{"x":{"id":1,"\u0069d":2}}', br'{"__proto__":{}}',
@@ -43,7 +61,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_schema_and_source_constraints(self):
         cases = [
-            (("schema",), 2), (("minNode",), "20.18.9"), (("minNode",), ">=20.19.0"),
+            (("schema",), 3), (("minNode",), "20.18.9"), (("minNode",), ">=20.19.0"),
             (("release",), "^1.0.0"), (("release",), "1.0.0-01"),
             (("profile", "roles"), [{}]), (("profile", "roles"), ["r", "r"]),
             (("components", 0, "validator"), "sh -c echo"),
@@ -133,7 +151,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_all_catalog_entries_and_external_contract(self):
         payload, _, _, _ = b.checked_inputs(b.ROOT)
-        self.assertEqual(len(payload), 296)
+        self.assertEqual(len(payload), 308)
         self.assertEqual(len(b.validate_release(MANIFEST, CATALOG)), 43)
         self.assertEqual(CATALOG["openrouter-typescript-sdk"]["files"]["references/full-reference.md"]["source"],
                          "SKILL.md")

@@ -1,0 +1,298 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { buildPlan, discoverClients } from '../../installer/plan.mjs';
+import { loadRelease, prepareSelection } from '../../installer/release.mjs';
+import { encode, parseStrictJson, statePaths, withLocks } from '../../installer/state.mjs';
+import { verifyEntries } from '../../installer/verify.mjs';
+import { applyPlan, hasJournal, planRollback, readReceipt, readRecovery, recover } from '../../installer/transaction.mjs';
+
+async function fixture(t) {
+  const home = await mkdtemp(join(tmpdir(), 'k-skills-test-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  await mkdir(join(home, 'bin'));
+  await writeFile(join(home, 'bin', 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+  const env = { ...process.env, HOME: home, PATH: join(home, 'bin') + ':' + process.env.PATH };
+  const clients = await discoverClients(env, []);
+  const release = await loadRelease();
+  const context = { home, clients, release, env };
+  const selection = [{ client: 'codex', scope: 'user', id: 'babysit-pr' }];
+  const prepared = await prepareSelection(release, ['babysit-pr']);
+  async function plan(action, receipt) {
+    return buildPlan({ ...context, action, receipt, prepared, selection });
+  }
+  return { context, home, prepared, plan, script: join(home, '.agents/skills/babysit-pr/scripts/pr-wait') };
+}
+
+test('reads strictly and rejects duplicate escaped keys, nonintegers and noncanonical state', () => {
+  for (const raw of ['{"a":1,"\\u0061":2}', '2.0', '1e2', '{"constructor":0}', '"\\ud800"', '\ufeff{}']) {
+    assert.throws(() => parseStrictJson(raw), raw);
+  }
+  assert.throws(() => parseStrictJson(' {"a":1}', { canonical: true }));
+  assert.deepEqual(parseStrictJson('{"a":[true,null,0]}'), { a: [true, null, 0] });
+});
+
+test('install, noop, force-write reinstall, restore and rollback preserve executable mode and prior absence', async (t) => {
+  const { context, home, prepared, plan, script } = await fixture(t);
+  await withLocks(home, [], 'exclusive', async () => {
+    await applyPlan(context, await plan('install', null), prepared, () => {});
+    assert.equal((await stat(script)).mode & 0o7777, 0o700);
+    let receipt = await readReceipt(context);
+    assert.equal((await plan('install', receipt)).operations.length, 0);
+    assert.equal((await plan('reinstall', receipt)).operations.length, 3);
+    await unlink(script);
+    await assert.rejects(plan('update', receipt), /Restore missing/);
+    const restore = await plan('restore', receipt);
+    assert.equal(restore.operations.length, 1);
+    await applyPlan(context, restore, prepared, () => {});
+    assert.equal((await stat(script)).mode & 0o7777, 0o700);
+    receipt = await readReceipt(context);
+    const rollback = await planRollback(context, receipt);
+    await applyPlan(context, rollback, rollback.prepared, () => {});
+    await assert.rejects(stat(script), { code: 'ENOENT' });
+    assert.equal(await hasJournal(home), false);
+  });
+});
+
+test('failed installation restores files, first directories, and receipt', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  const install = await plan('install', null);
+  const failure = new Error('injected pre-commit verification failure');
+  await assert.rejects(applyPlan(context, install, prepared, () => { throw failure; }), failure);
+  assert.deepEqual(await readdir(home), ['bin']);
+  assert.equal(await readReceipt(context), null);
+  assert.equal(await readRecovery(context), null);
+});
+
+test('another open file description cannot acquire either lock while writing', async (t) => {
+  const { home } = await fixture(t);
+  await withLocks(home, [], 'exclusive', async () => {
+    await assert.rejects(withLocks(home, [], 'shared', () => {}), /holds the lock/);
+    await assert.rejects(withLocks(home, [], 'exclusive', () => {}), /holds the lock/);
+  });
+  assert.equal(await withLocks(home, [], 'shared', () => 42), 42);
+});
+
+test('matching unmanaged bytes cannot be adopted', async (t) => {
+  const { prepared, plan, script } = await fixture(t);
+  await mkdir(dirname(script), { recursive: true });
+  await writeFile(script, prepared.get('babysit-pr/scripts/pr-wait'), { mode: 0o700 });
+  await assert.rejects(plan('install', null), /Foreign file/);
+});
+
+const crashWorker = `
+import { buildPlan, discoverClients } from './installer/plan.mjs';
+import { loadRelease, prepareSelection } from './installer/release.mjs';
+import { withLocks } from './installer/state.mjs';
+import { applyPlan, readRecovery, recover } from './installer/transaction.mjs';
+const env = process.env;
+const home = env.HOME;
+const [phase, command, suffix] = process.argv.slice(1);
+const clients = await discoverClients(env, []);
+const release = await loadRelease();
+const context = { env, home, clients, release, hook: (label, path) => {
+  if (label === phase && (!suffix || path?.endsWith(suffix))) process.kill(process.pid, 'SIGKILL');
+}};
+await withLocks(home, [], 'exclusive', async () => {
+  if (command === 'recover') {
+    await recover(context, await readRecovery(context));
+    return;
+  }
+  const prepared = await prepareSelection(release, ['babysit-pr']);
+  const plan = await buildPlan({ ...context, action: 'install', receipt: null, prepared,
+    selection: [{ client: 'codex', scope: 'user', id: 'babysit-pr' }] });
+  await applyPlan(context, plan, prepared, () => {});
+});
+`;
+
+function crash(context, phase, command = 'install', suffix = '') {
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', crashWorker, phase, command, suffix],
+    { env: context.env, encoding: 'utf8', timeout: 10000 });
+  assert.equal(child.signal, 'SIGKILL', child.stderr);
+}
+
+test('recovery retries after SIGKILL before and after the return to prepare', async (t) => {
+  const { context, home } = await fixture(t);
+  crash(context, 'applied-file');
+  crash(context, 'recovered-dir', 'recover');
+  crash(context, 'recovered-prepare', 'recover');
+  await withLocks(home, [], 'exclusive', async () => {
+    await recover(context, await readRecovery(context));
+  });
+  assert.deepEqual(await readdir(home), ['bin']);
+  assert.equal(await readReceipt(context), null);
+  assert.equal(await hasJournal(home), false);
+});
+
+test('SIGKILL after receipt commit retains the installed mode and only finishes cleanup', async (t) => {
+  const { context, home, script } = await fixture(t);
+  crash(context, 'receipt');
+  await withLocks(home, [], 'exclusive', async () => {
+    const recovery = await readRecovery(context);
+    assert.equal(recovery.committed, true);
+    await recover(context, recovery);
+  });
+  assert.equal((await stat(script)).mode & 0o7777, 0o700);
+  assert.equal((await readReceipt(context)).entries.length, 1);
+  assert.equal(await hasJournal(home), false);
+});
+
+test('trusted schema 1 mode updates and rolls back while the same mode in schema 2 is a local edit', async (t) => {
+  const { context, home, prepared, plan, script } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  const receipt = await readReceipt(context);
+  await chmod(script, 0o600);
+  assert.match((await verifyEntries(context, receipt.entries)).problems[0], /режим/);
+  await assert.rejects(plan('update', receipt), /local edit/);
+  const old = structuredClone(receipt);
+  old.entries[0].manifestSchema = 1;
+  old.entries[0].release = '0.0.0-preview.1';
+  old.entries[0].version = '0.0.0-preview.1';
+  old.entries[0].files.find(({ path }) => path === 'scripts/pr-wait').mode = '0600';
+  await writeFile(statePaths(home).receipt, encode(old));
+  assert.deepEqual((await verifyEntries(context, (await readReceipt(context)).entries)).problems, []);
+  const update = await plan('update', old);
+  assert.deepEqual(update.operations.map((op) => [op.before.mode, op.after.mode]), [['0600', '0700']]);
+  await applyPlan(context, update, prepared, () => {});
+  const rollback = await planRollback(context, await readReceipt(context));
+  await applyPlan(context, rollback, rollback.prepared, () => {});
+  assert.equal((await stat(script)).mode & 0o7777, 0o600);
+  assert.deepEqual((await verifyEntries(context, (await readReceipt(context)).entries)).problems, []);
+});
+
+test('SIGKILL after the first service or target directory leaves a recoverable journal', async (t) => {
+  for (const phase of ['service-dir', 'target-dir']) {
+    await t.test(phase, async (subtest) => {
+      const { context, home } = await fixture(subtest);
+      crash(context, phase);
+      assert.equal(await hasJournal(home), true);
+      await withLocks(home, [], 'exclusive', async () => recover(context, await readRecovery(context)));
+      assert.deepEqual(await readdir(home), ['bin']);
+    });
+  }
+});
+
+test('interruption before publication leaves only an inert temporary file', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  crash(context, 'before-publication');
+  assert.equal(await hasJournal(home), false);
+  assert.equal((await readdir(home)).filter((name) => name.startsWith('.k-skills-journal.')).length, 1);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  assert.equal((await readReceipt(context)).entries.length, 1);
+});
+
+test('interruption immediately after link is recoverable from the known journal twin', async (t) => {
+  const { context, home } = await fixture(t);
+  crash(context, 'after-publication');
+  const recovery = await readRecovery(context);
+  assert.ok(recovery.twin);
+  await recover(context, recovery);
+  assert.deepEqual(await readdir(home), ['bin']);
+});
+
+test('interruption during replacement keeps a known temporary file recoverable', async (t) => {
+  const { context, home } = await fixture(t);
+  crash(context, 'before-rename', 'install', '/LICENSE');
+  assert.equal((await readRecovery(context)).value.phase, 'apply');
+  await recover(context, await readRecovery(context));
+  assert.deepEqual(await readdir(home), ['bin']);
+});
+
+test('restrictive umask still creates private and traversable directories', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  const install = await plan('install', null);
+  const previous = process.umask(0o700);
+  try {
+    await applyPlan(context, install, prepared, () => {});
+  } finally {
+    process.umask(previous);
+  }
+  assert.equal((await stat(statePaths(home).state)).mode & 0o7777, 0o700);
+  assert.equal(await hasJournal(home), false);
+});
+
+test('existing shared templates parent is compatible with private state', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await mkdir(join(home, '.k-skills/templates'), { recursive: true, mode: 0o755 });
+  assert.equal(await readReceipt(context), null);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  assert.equal((await stat(join(home, '.k-skills'))).mode & 0o7777, 0o755);
+  assert.equal((await stat(statePaths(home).state)).mode & 0o7777, 0o700);
+});
+
+test('rollback and recovery both stop at nested network mounts', async (t) => {
+  const { context, prepared, plan, home, script } = await fixture(t);
+  const mountinfo = '10 1 0:1 / / rw - ext4 root rw\n' +
+    '11 10 0:2 / ' + join(home, '.agents') + ' rw - nfs remote rw\n';
+  crash(context, 'applied-file');
+  const recovery = await readRecovery(context);
+  await assert.rejects(recover({ ...context, mountinfo }, recovery), /Unsupported network filesystem/);
+  assert.equal(await hasJournal(home), true);
+  await recover(context, recovery);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await assert.rejects(planRollback({ ...context, mountinfo }, await readReceipt(context)), /Unsupported network filesystem/);
+  assert.equal((await stat(script)).mode & 0o7777, 0o700);
+});
+
+test('replacement preserves a file that appears after the temporary file is ready', async (t) => {
+  const { context, prepared, plan, home } = await fixture(t);
+  const pending = await plan('install', null);
+  const late = pending.operations[0].path;
+  const hook = async (label, path) => {
+    if (label === 'before-rename' && path === late) await writeFile(late, 'late change', { mode: 0o600 });
+  };
+  await assert.rejects(applyPlan({ ...context, hook }, pending, prepared, () => {}), /File changed/);
+  assert.equal((await readFile(late)).toString(), 'late change');
+  assert.equal(await hasJournal(home), true);
+});
+
+test('ENOSPC before snapshot fchmod leaves no journal under restrictive umask', async (t) => {
+  const { context, prepared, plan, home } = await fixture(t);
+  const install = await plan('install', null);
+  const failure = Object.assign(new Error('injected ENOSPC'), { code: 'ENOSPC' });
+  const hook = (label, path) => {
+    if (label === 'temporary-opened' && path.includes('/snapshot.')) throw failure;
+  };
+  const mask = process.umask(0o700);
+  try {
+    await assert.rejects(applyPlan({ ...context, hook }, install, prepared, () => {}), failure);
+  } finally {
+    process.umask(mask);
+  }
+  assert.deepEqual(await readdir(home), ['bin']);
+  assert.equal(await hasJournal(home), false);
+});
+
+test('created directories clear inherited setgid and remain rollbackable', async (t) => {
+  const { context, prepared, plan, home } = await fixture(t);
+  const agentDir = join(home, '.agents');
+  await mkdir(agentDir);
+  await chmod(agentDir, 0o2700);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  assert.equal((await stat(join(agentDir, 'skills'))).mode & 0o7777, 0o700);
+  const rollback = await planRollback(context, await readReceipt(context));
+  await applyPlan(context, rollback, rollback.prepared, () => {});
+  assert.deepEqual(await readdir(agentDir), []);
+  assert.equal((await stat(agentDir)).mode & 0o7777, 0o2700);
+});
+
+test('EXDEV at replacement preserves the previous committed snapshot', async (t) => {
+  const { context, prepared, plan, home } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  const receipt = await readReceipt(context);
+  const paths = statePaths(home);
+  const oldReceipt = await readFile(paths.receipt);
+  const oldSnapshot = await readFile(paths.snapshot(receipt.txId));
+  const reinstall = await plan('reinstall', receipt);
+  const failure = Object.assign(new Error('injected EXDEV'), { code: 'EXDEV' });
+  const hook = (label, path) => {
+    if (label === 'before-rename' && path.endsWith('/scripts/pr-wait')) throw failure;
+  };
+  await assert.rejects(applyPlan({ ...context, hook }, reinstall, prepared, () => {}), failure);
+  assert.deepEqual(await readFile(paths.receipt), oldReceipt);
+  assert.deepEqual(await readFile(paths.snapshot(receipt.txId)), oldSnapshot);
+  assert.equal(await hasJournal(home), false);
+});

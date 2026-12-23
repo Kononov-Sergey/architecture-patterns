@@ -13,7 +13,10 @@
   "properties": {
     "schema": {
       "type": "integer",
-      "const": 1
+      "enum": [
+        1,
+        2
+      ]
     },
     "release": {
       "$ref": "#/$defs/version"
@@ -268,7 +271,10 @@
           "$ref": "#/$defs/sha256"
         },
         "mode": {
-          "const": "0600"
+          "enum": [
+            "0600",
+            "0700"
+          ]
         }
       }
     },
@@ -349,6 +355,101 @@
           },
           "minItems": 1,
           "maxItems": 2000
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "schema": {
+        "const": 2
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "components": {
+        "items": {
+          "if": {
+            "properties": {
+              "id": {
+                "const": "babysit-pr"
+              },
+              "kind": {
+                "const": "skill"
+              },
+              "source": {
+                "const": "k-skills-bundled"
+              },
+              "sourceDir": {
+                "const": "skills/babysit-pr"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "files": {
+                "items": {
+                  "if": {
+                    "properties": {
+                      "path": {
+                        "const": "scripts/pr-wait"
+                      },
+                      "slot": {
+                        "const": "skills"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "mode": {
+                        "const": "0700"
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "mode": {
+                        "const": "0600"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "files": {
+                "items": {
+                  "properties": {
+                    "mode": {
+                      "const": "0600"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "components": {
+        "items": {
+          "properties": {
+            "files": {
+              "items": {
+                "properties": {
+                  "mode": {
+                    "const": "0600"
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

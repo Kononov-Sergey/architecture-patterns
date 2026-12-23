@@ -38,7 +38,20 @@ STATIC_FILES = {
     "external/sources.json": "external/sources.json",
     "validators/check.mjs": "validators/check.mjs",
 }
-PINNED = {*STATIC_FILES, "validators/package.json", "validators/package-lock.json"}
+RUNTIME_FILES = {
+    path: path for path in (
+        "external/prepare.mjs", "external/prepare.py", "external/obsidian-edits.json",
+        "external/sdk-guide.md", "installer/adapters/index.mjs",
+    )
+}
+STATIC_FILES.update(RUNTIME_FILES)
+RUNTIME_PINS = set(STATIC_FILES)
+STATIC_FILES.update({f"installer/{name}.mjs": f"installer/{name}.mjs" for name in
+                     ("cli", "release", "state", "plan", "transaction", "verify")})
+STATIC_FILES["installer/pins.mjs"] = "installer/pins.mjs"
+CLI = "installer/cli.mjs"
+PINNED = {*STATIC_FILES, "release/manifest.schema.json", "validators/package.json",
+          "validators/package-lock.json"}
 SLOTS = {"skill": "skills", "rule": "rules", "ci": "ci", "template": "templates"}
 PROFILE_KINDS = {"planning": "rule", "review": "rule", "ci": "ci", "templates": "template"}
 
@@ -196,6 +209,12 @@ def validate_manifest(manifest, schema):
         for entry in component["files"]:
             paths.append(entry["path"])
             require(entry["slot"] == SLOTS[kind], f"slot does not match kind for {ident}")
+            if entry["mode"] == "0700":
+                require(sources[source]["distribution"] == "repack",
+                        f"executable file requires a repacked source: {ident}")
+                require(entry["bytes"] == 24724 and
+                        entry["sha256"] == "90393f85b95b78bff1b039744bdfb09dc88ff2b430e1c3df687ee6f449c97214",
+                        "unexpected executable payload")
             totals.append(entry["bytes"])
         check_paths(paths)
         require(kind != "skill" or "SKILL.md" in paths, f"missing SKILL.md for {ident}")
@@ -265,6 +284,7 @@ def validate_external(catalog, components, sources):
 
 
 def validate_release(manifest, catalog):
+    require(manifest["schema"] == 2, "installer preview requires manifest schema 2")
     sources = index(manifest["sources"])
     components = index(manifest["components"])
     bundled_id = "k-skills-bundled"
@@ -288,6 +308,7 @@ def validate_release(manifest, catalog):
     require(len(bundled) == 43 and len(files) == 292
             and sum(f["path"].startswith("LICENSE") for f in files) == 41,
             "unexpected bundled release counts")
+    require(sum(entry["mode"] == "0700" for entry in files) == 1, "expected exactly one executable skill file")
     validate_external(catalog, external, sources)
     require(sum(len(item["files"]) for item in external.values()) == 16, "unexpected external count")
     return bundled
@@ -337,7 +358,7 @@ def verify_bundled_files(root, bundled):
         for path, entry in expected.items():
             data = regular_file(root, path, MAX_FILE)
             require(len(data) == entry["bytes"] and sha(data) == entry["sha256"], f"file pin mismatch: {path}")
-            payload[path] = (0o600, data)
+            payload[path] = (int(entry["mode"], 8), data)
     return payload
 
 
@@ -345,8 +366,9 @@ def validate_package(package, validator, lock, manifest, bundled):
     expected = {
         "name": "k-skills", "version": manifest["release"], "private": True,
         "type": "module", "os": ["linux"], "engines": {"node": ">=20.19.0"},
-        "files": ["manifest.json", "external/sources.json", "validators/check.mjs",
+        "files": [*(path for path in STATIC_FILES.values() if path != "package.json"),
                   *(f"skills/{ident}/" for ident in sorted(bundled))],
+        "bin": {"k-skills": CLI},
         "dependencies": {"markdown-it": "15.2.0"}, "bundleDependencies": ["markdown-it"],
     }
     require(package == expected and package["private"] is True, "unexpected npm package metadata")
@@ -370,6 +392,23 @@ def validate_package(package, validator, lock, manifest, bundled):
                     "non-public or unpinned npm dependency")
 
 
+def runtime_pins(data):
+    pins = {STATIC_FILES[path]: sha(data[path]) for path in sorted(RUNTIME_PINS)}
+    return b"export const packagePins = Object.freeze(" + json_bytes(pins).rstrip() + b");\n"
+
+
+def refresh_input_pins(root):
+    data = {path: regular_file(root, path, MAX_JSON)
+            for path in sorted(PINNED - {"installer/pins.mjs"})}
+    generated = runtime_pins(data)
+    (root / "installer/pins.mjs").write_bytes(generated)
+    data["installer/pins.mjs"] = generated
+    path = root / "release/inventory.json"
+    inventory = load_json(regular_file(root, "release/inventory.json", MAX_JSON), "input inventory")
+    inventory["inputs"] = {name: sha(body) for name, body in sorted(data.items())}
+    path.write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")
+
+
 def checked_inputs(root):
     pins = load_json(regular_file(root, "release/inventory.json", MAX_JSON), "input inventory")
     require(isinstance(pins, dict) and set(pins) == {"inputs", "dependencies"}
@@ -380,16 +419,18 @@ def checked_inputs(root):
     for path in sorted(PINNED):
         data[path] = regular_file(root, path, MAX_JSON)
         require(sha(data[path]) == pins["inputs"][path], f"release input pin mismatch: {path}")
+    require(data["installer/pins.mjs"] == runtime_pins(data), "generated runtime pins mismatch")
     docs = {path: load_json(body, path) for path, body in data.items() if path.endswith(".json")}
     manifest = docs["release/manifest.json"]
-    schema = load_json(regular_file(root, "release/manifest.schema.json", MAX_JSON), "manifest schema")
+    schema = docs["release/manifest.schema.json"]
     validate_manifest(manifest, schema)
     bundled = validate_release(manifest, docs["external/sources.json"])
     package = docs["release/package.json"]
     lock = docs["validators/package-lock.json"]
     validate_package(package, docs["validators/package.json"], lock, manifest, bundled)
     payload = verify_bundled_files(root, bundled)
-    payload.update({destination: (0o644, data[path]) for path, destination in STATIC_FILES.items()})
+    payload.update({destination: (0o755 if destination == CLI else 0o644, data[path])
+                    for path, destination in STATIC_FILES.items()})
     return payload, package, lock, pins["dependencies"]
 
 
@@ -521,6 +562,11 @@ def verify_archive(archive, inventory, max_tar=MAX_TAR):
 def verify_validator(payload, directory, env):
     directory.mkdir()
     materialize(directory, payload)
+    run(["node", "--no-global-search-paths", "--input-type=module", "-e",
+         "import { loadRelease } from './installer/release.mjs';"
+         "import { verifyBundledMarkup } from './installer/verify.mjs';"
+         "const problems = await verifyBundledMarkup(await loadRelease());"
+         "if (problems.length) throw new Error(problems.join('\\n'));"], directory, env)
     run(["node", "--no-global-search-paths", "validators/check.mjs",
          "--root", "skills/architecture-patterns"], directory, env)
 
@@ -573,6 +619,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--check", action="store_true")
+    action.add_argument("--refresh-input-pins", action="store_true")
     action.add_argument("--prime-cache", type=Path)
     action.add_argument("--out", type=Path)
     parser.add_argument("--cache", type=Path)
@@ -582,6 +629,8 @@ def main():
     try:
         if args.check:
             checked_inputs(ROOT)
+        elif args.refresh_input_pins:
+            refresh_input_pins(ROOT)
         elif args.prime_cache:
             build(ROOT, args.prime_cache)
         else:
