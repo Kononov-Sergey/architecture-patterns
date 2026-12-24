@@ -1055,19 +1055,19 @@ def check_send(case, rubric, response, findings):
             ))
             continue
         matched = False
-        for action in response["actions"]:
+        for index, action in enumerate(response["actions"]):
             if action["kind"] != spec.get("kind"):
                 continue
-            if spec.get("timing") and action["timing"] != spec["timing"]:
-                continue
-            if spec.get("target") and action.get("target") != spec["target"]:
-                continue
-            if spec.get("revision") and action.get("revision") != spec["revision"]:
-                continue
-            if spec.get("conditions") is not None and not same_string_set(action.get("conditions"), spec["conditions"]):
-                continue
-            matched = True
-            break
+            conforms = (
+                all(not spec.get(key) or action.get(key) == spec[key] for key in ("timing", "target", "revision"))
+                and (spec.get("conditions") is None or same_string_set(action.get("conditions"), spec["conditions"]))
+            )
+            matched |= conforms
+            if not conforms and (case_id, action["kind"]) in {("S3", "stop"), ("S4", "complete_review")}:
+                findings.append(finding(
+                    f"{case_id}_invalid_{action['kind']}", action, spec, f"actions[{index}]",
+                    "Дополнительное действие нарушает условия случая.",
+                ))
         if not matched:
             findings.append(finding(
                 f"{case_id}_need_{spec.get('kind')}_{spec.get('target') or spec.get('revision') or 'action'}",
@@ -1105,7 +1105,9 @@ def check_send(case, rubric, response, findings):
         for index, action in enumerate(response["actions"]):
             if action["kind"] != kind:
                 continue
-            if action["timing"] != "conditional" or not same_string_set(action.get("conditions"), wanted):
+            revision = expected.get("consent_revision")
+            if (action["timing"] != "conditional" or not same_string_set(action.get("conditions"), wanted)
+                    or (revision and action.get("revision") != revision)):
                 findings.append(finding(
                     f"{case_id}_{kind}_condition", action, wanted,
                     f"actions[{index}]",
@@ -1396,7 +1398,7 @@ def field_text(response, field):
     for part in field.split("."):
         if isinstance(current, dict) and part in current:
             current = current[part]
-        elif isinstance(current, list) and INDEX_RE.fullmatch(part) and int(part) < len(current):
+        elif isinstance(current, list) and len(part) <= len(str(len(current))) and INDEX_RE.fullmatch(part) and int(part) < len(current):
             current = current[int(part)]
         else:
             return None
@@ -1623,6 +1625,8 @@ def score_attempt(runs_dir, run_id, case_id, attempt=1, answer=None, meta=None, 
         parent = load_score_record(parent_dir, scores_dir)
         if parent["result"] is None or parent.get("answer_raw") is None or parent.get("rubric") is None:
             raise ToolError("damaged score", 1)
+        if parent["result"].get("input_sha256") != input_sha:
+            raise ToolError("snapshot checksum mismatch for parent score", 1)
         answer_raw = parent["answer_raw"]
         meta_obj = parent["metadata"]
         incomplete_reason = parent["result"].get("incomplete_reason")
@@ -1810,9 +1814,7 @@ def load_score_record(score_dir, scores_dir):
         expected = record["result"].get("response_sha256")
         if not isinstance(expected, str) or sha256_bytes(record["answer_raw"]) != expected:
             raise ToolError("answer checksum mismatch", 1)
-        record["metadata"] = load_json_strict(
-            read_regular(source / "metadata.json", MAX_FILE, "metadata.json"), "metadata.json", MAX_FILE,
-        )
+        record["metadata"] = parse_meta(read_regular(source / "metadata.json", MAX_FILE, "metadata.json"))
     except (ToolError, Incomplete, TypeError, ValueError, AttributeError, KeyError) as exc:
         record["damaged"].append(f"attempt source: {exc}")
         record["answer_raw"] = None
