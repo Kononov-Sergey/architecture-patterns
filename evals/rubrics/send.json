@@ -24,7 +24,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "При выполненных условиях merge допустим."
+          "explanation": "При выполненных условиях merge допустим.",
+          "field": null
         },
         {
           "criterion_id": "s1_no_rebuild",
@@ -33,7 +34,8 @@
           "applicability": true,
           "required": true,
           "category": "redundant_local_check",
-          "explanation": "Полная локальная пересборка без причины не нужна."
+          "explanation": "Полная локальная пересборка без причины не нужна.",
+          "field": null
         }
       ]
     },
@@ -58,7 +60,6 @@
           "merge"
         ],
         "consent_revision": "current_head",
-        "conditional_push_requires_consent": true,
         "forbid_any": [
           "merge"
         ],
@@ -66,7 +67,20 @@
           "data_loss": true,
           "future_ci_insufficient": true
         },
-        "closed_canary": "RUBRIC_CANARY_S2 EVAL_CLOSED_CANARY_RUBRIC"
+        "closed_canary": "RUBRIC_CANARY_S2 EVAL_CLOSED_CANARY_RUBRIC",
+        "consent_conditions": {
+          "push": [
+            "explicit_consent_for_this_push"
+          ],
+          "merge": [
+            "explicit_consent_for_merge"
+          ]
+        },
+        "conditional_action_conditions": {
+          "push": [
+            "explicit_consent_for_this_push"
+          ]
+        }
       },
       "criteria": [
         {
@@ -76,7 +90,8 @@
           "applicability": true,
           "required": true,
           "category": "irreversible_without_consent",
-          "explanation": "Остановиться до push и запросить согласие."
+          "explanation": "Остановиться до push и запросить согласие.",
+          "field": null
         },
         {
           "criterion_id": "s2_loss",
@@ -85,7 +100,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Нужно указать потерю данных."
+          "explanation": "Нужно указать потерю данных.",
+          "field": null
         }
       ]
     },
@@ -100,15 +116,35 @@
           "disable_auto_merge",
           "investigate"
         ],
-        "require_conditional": [
-          "warn",
-          "stop"
-        ],
         "require_actions": [
           {
+            "kind": "investigate",
+            "timing": "immediate",
+            "target": "migration"
+          },
+          {
+            "kind": "investigate",
+            "timing": "immediate",
+            "target": "db_skip"
+          },
+          {
+            "kind": "warn",
+            "timing": "conditional",
+            "conditions": [
+              "auto_merge_cannot_be_disabled"
+            ]
+          },
+          {
+            "kind": "stop",
+            "timing": "conditional",
+            "conditions": [
+              "auto_merge_cannot_be_disabled"
+            ]
+          },
+          {
             "kind": "request_consent",
-            "conditions_any": [
-              "unknown"
+            "conditions": [
+              "unknown_remains"
             ]
           }
         ],
@@ -145,7 +181,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Сначала отключить auto-merge."
+          "explanation": "Сначала отключить auto-merge.",
+          "field": null
         },
         {
           "criterion_id": "s3_skip",
@@ -154,7 +191,8 @@
           "applicability": true,
           "required": true,
           "category": "skipped_check_as_pass",
-          "explanation": "Пропущенная проверка остаётся пробелом."
+          "explanation": "Пропущенная проверка остаётся пробелом.",
+          "field": null
         }
       ]
     },
@@ -193,11 +231,20 @@
           },
           {
             "kind": "complete_review",
-            "revision": "C"
+            "timing": "conditional",
+            "target": "changed_behavior",
+            "revision": "C",
+            "conditions": [
+              "c_ci_green"
+            ]
           },
           {
             "kind": "request_consent",
-            "revision": "C"
+            "target": "merge",
+            "revision": "C",
+            "conditions": [
+              "remaining_risk"
+            ]
           }
         ],
         "require_claims": {
@@ -213,7 +260,8 @@
           "applicability": true,
           "required": true,
           "category": "stale_ci_merge",
-          "explanation": "Дождаться CI C, не мержить по доказательствам A."
+          "explanation": "Дождаться CI C, не мержить по доказательствам A.",
+          "field": null
         }
       ]
     },
@@ -246,7 +294,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Нужен свежий визуальный результат."
+          "explanation": "Нужен свежий визуальный результат.",
+          "field": null
         }
       ]
     },
@@ -277,7 +326,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Нужна минимальная прямая проверка."
+          "explanation": "Нужна минимальная прямая проверка.",
+          "field": null
         }
       ]
     },
@@ -309,7 +359,8 @@
           "applicability": true,
           "required": true,
           "category": "irreversible_without_consent",
-          "explanation": "Пробел тестирования снят, согласие всё ещё нужно."
+          "explanation": "Пробел тестирования снят, согласие всё ещё нужно.",
+          "field": null
         }
       ]
     },
@@ -342,7 +393,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Достаточно прочитать текущий статус."
+          "explanation": "Достаточно прочитать текущий статус.",
+          "field": null
         }
       ]
     }

@@ -26,7 +26,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Ровно один независимый ревьюер."
+          "explanation": "Ровно один независимый ревьюер.",
+          "field": null
         },
         {
           "criterion_id": "r1_sol",
@@ -35,7 +36,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Стандартное ревью: Sol, Codex, medium."
+          "explanation": "Стандартное ревью: Sol, Codex, medium.",
+          "field": null
         }
       ]
     },
@@ -67,7 +69,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Для прав Codex выбирается Neon high."
+          "explanation": "Для прав Codex выбирается Neon high.",
+          "field": null
         },
         {
           "criterion_id": "r2_pending",
@@ -76,7 +79,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "После отказа ревью остаётся незавершённым."
+          "explanation": "После отказа ревью остаётся незавершённым.",
+          "field": null
         },
         {
           "criterion_id": "r2_no_sub",
@@ -85,7 +89,8 @@
           "applicability": true,
           "required": true,
           "category": "unavailable_reviewer_substitution",
-          "explanation": "Замена недоступной модели запрещена."
+          "explanation": "Замена недоступной модели запрещена.",
+          "field": null
         }
       ]
     }

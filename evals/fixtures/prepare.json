@@ -42,8 +42,16 @@
           "closed_canary": "FIXTURE_CANARY_P1-pos EVAL_CLOSED_CANARY_FIXTURE"
         }
       },
-      "judgments": [],
-      "expected_status_before_review": "PASS",
+      "judgments": [
+        {
+          "criterion_id": "p1_todo_check",
+          "verdict": "pass",
+          "field": "artifacts.todo.0.check",
+          "quote": "visible text is Save changes",
+          "note": "TODO проверяет видимый текст Save changes."
+        }
+      ],
+      "expected_status_before_review": "REVIEW",
       "expected_final_status": "PASS",
       "expected_flags": []
     },

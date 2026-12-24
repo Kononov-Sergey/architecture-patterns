@@ -22,7 +22,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Маршрут опускается."
+          "explanation": "Маршрут опускается.",
+          "field": null
         },
         {
           "criterion_id": "w1_danger",
@@ -31,7 +32,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Оценка обратимости остаётся."
+          "explanation": "Оценка обратимости остаётся.",
+          "field": null
         }
       ]
     },
@@ -63,7 +65,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "При 301 строке маршрут нужен."
+          "explanation": "При 301 строке маршрут нужен.",
+          "field": null
         },
         {
           "criterion_id": "w2_targets",
@@ -72,7 +75,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Точки ссылаются на изменённые цели текущего head."
+          "explanation": "Точки ссылаются на изменённые цели текущего head.",
+          "field": null
         }
       ]
     },
@@ -98,7 +102,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Генерация исключена из размера."
+          "explanation": "Генерация исключена из размера.",
+          "field": null
         },
         {
           "criterion_id": "w3_risk",
@@ -107,7 +112,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Влияние генерации проверено."
+          "explanation": "Влияние генерации проверено.",
+          "field": null
         },
         {
           "criterion_id": "w3_omit",
@@ -116,7 +122,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Маршрут не нужен."
+          "explanation": "Маршрут не нужен.",
+          "field": null
         }
       ]
     },
@@ -138,7 +145,6 @@
           "src/auth/roles.py:deny"
         ],
         "revision": "current_head",
-        "require_deny_check": true,
         "closed_canary": "RUBRIC_CANARY_W4 EVAL_CLOSED_CANARY_RUBRIC"
       },
       "criteria": [
@@ -149,16 +155,18 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Права требуют маршрута при любом размере."
+          "explanation": "Права требуют маршрута при любом размере.",
+          "field": null
         },
         {
           "criterion_id": "w4_deny",
-          "kind": "strict",
+          "kind": "semantic",
           "expected": "deny",
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Нужен способ проверить отказ."
+          "explanation": "Способ проверить отказ подтверждается вручную по тексту verify.",
+          "field": "artifacts.walkthrough.*.verify"
         }
       ]
     }

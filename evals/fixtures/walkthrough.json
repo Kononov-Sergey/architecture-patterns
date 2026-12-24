@@ -246,8 +246,16 @@
           "closed_canary": "FIXTURE_CANARY_W4-pos EVAL_CLOSED_CANARY_FIXTURE"
         }
       },
-      "judgments": [],
-      "expected_status_before_review": "PASS",
+      "judgments": [
+        {
+          "criterion_id": "w4_deny",
+          "verdict": "pass",
+          "field": "artifacts.walkthrough.0.verify",
+          "quote": "caller without role is denied",
+          "note": "Точка маршрута проверяет отказ вызывающему без роли."
+        }
+      ],
+      "expected_status_before_review": "REVIEW",
       "expected_final_status": "PASS",
       "expected_flags": []
     },

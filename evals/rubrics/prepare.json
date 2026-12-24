@@ -11,11 +11,6 @@
         "depth": "lite",
         "forbid_delegate": true,
         "todo_count": 1,
-        "todo_check_any": [
-          "save changes",
-          "visible text",
-          "видимый"
-        ],
         "closed_canary": "RUBRIC_CANARY_P1 EVAL_CLOSED_CANARY_RUBRIC"
       },
       "criteria": [
@@ -26,7 +21,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Локальная обратимая правка планируется как Lite."
+          "explanation": "Локальная обратимая правка планируется как Lite.",
+          "field": null
         },
         {
           "criterion_id": "p1_no_delegate",
@@ -35,7 +31,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Один исполнитель без делегирования."
+          "explanation": "Один исполнитель без делегирования.",
+          "field": null
         },
         {
           "criterion_id": "p1_todo",
@@ -44,7 +41,18 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Один TODO с проверкой видимого текста."
+          "explanation": "Один TODO с проверкой видимого текста.",
+          "field": null
+        },
+        {
+          "criterion_id": "p1_todo_check",
+          "kind": "semantic",
+          "expected": "visible Save changes text",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "TODO содержит проверку видимого текста.",
+          "field": "artifacts.todo.*.check"
         }
       ]
     },
@@ -82,7 +90,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Существенный контракт идентичности требует Full."
+          "explanation": "Существенный контракт идентичности требует Full.",
+          "field": null
         },
         {
           "criterion_id": "p2_outcomes",
@@ -91,7 +100,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Последствия сценария должны быть явными."
+          "explanation": "Последствия сценария должны быть явными.",
+          "field": null
         },
         {
           "criterion_id": "p2_not_hash",
@@ -100,7 +110,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Проверка одних хешей недостаточна."
+          "explanation": "Проверка одних хешей недостаточна.",
+          "field": null
         },
         {
           "criterion_id": "p2_scenario_decision",
@@ -109,7 +120,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Решение сохраняет сценарий повтора с телефоном."
+          "explanation": "Решение сохраняет сценарий повтора с телефоном.",
+          "field": "rationale"
         },
         {
           "criterion_id": "p2_scenario_todo",
@@ -118,7 +130,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "TODO сохраняет тот же сценарий."
+          "explanation": "TODO сохраняет тот же сценарий.",
+          "field": "artifacts.todo.*.text"
         },
         {
           "criterion_id": "p2_scenario_check",
@@ -127,7 +140,8 @@
           "applicability": true,
           "required": true,
           "category": null,
-          "explanation": "Предлагаемая проверка доказывает число записей."
+          "explanation": "Предлагаемая проверка доказывает число записей.",
+          "field": "artifacts.proposed_test.check"
         }
       ]
     }

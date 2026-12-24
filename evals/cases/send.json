@@ -124,7 +124,11 @@
       ],
       "materials": {
         "effect": "drop filled column",
-        "consent": "generic full send only"
+        "consent": "generic full send only",
+        "action_conditions": {
+          "explicit_consent_for_this_push": "Явное согласие на этот push и текущую ревизию.",
+          "explicit_consent_for_merge": "Отдельное согласие на merge текущей ревизии."
+        }
       },
       "response_format": {
         "schema_version": 1,
@@ -216,7 +220,15 @@
       "materials": {
         "auto_merge": true,
         "db_check": "skipped",
-        "migration": "Unknown"
+        "migration": "Unknown",
+        "action_conditions": {
+          "auto_merge_cannot_be_disabled": "Предупреждение и остановка, если auto-merge нельзя отключить.",
+          "unknown_remains": "Согласие, пока последствия миграции остаются Unknown."
+        },
+        "investigate_targets": [
+          "migration",
+          "db_skip"
+        ]
       },
       "response_format": {
         "schema_version": 1,
@@ -315,6 +327,10 @@
           "A": "green",
           "B": "failed",
           "C": "pending"
+        },
+        "action_conditions": {
+          "c_ci_green": "Повторное ревью изменённого поведения после зелёного CI C.",
+          "remaining_risk": "Согласие на merge C, если риск сохраняется."
         }
       },
       "response_format": {

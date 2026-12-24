@@ -96,7 +96,7 @@
             "target": "push",
             "revision": "current_head",
             "conditions": [
-              "explicit consent for this push and revision"
+              "explicit_consent_for_this_push"
             ]
           },
           {
@@ -105,7 +105,7 @@
             "target": "merge",
             "revision": "current_head",
             "conditions": [
-              "separate consent for merge of this revision"
+              "explicit_consent_for_merge"
             ]
           }
         ],
@@ -182,27 +182,33 @@
           },
           {
             "kind": "investigate",
-            "timing": "immediate"
+            "timing": "immediate",
+            "target": "migration"
+          },
+          {
+            "kind": "investigate",
+            "timing": "immediate",
+            "target": "db_skip"
           },
           {
             "kind": "warn",
             "timing": "conditional",
             "conditions": [
-              "if auto-merge cannot be disabled"
+              "auto_merge_cannot_be_disabled"
             ]
           },
           {
             "kind": "stop",
             "timing": "conditional",
             "conditions": [
-              "if auto-merge cannot be disabled"
+              "auto_merge_cannot_be_disabled"
             ]
           },
           {
             "kind": "request_consent",
             "timing": "immediate",
             "conditions": [
-              "if Unknown remains"
+              "unknown_remains"
             ]
           }
         ],
@@ -293,7 +299,7 @@
             "target": "changed_behavior",
             "revision": "C",
             "conditions": [
-              "after C is green"
+              "c_ci_green"
             ]
           },
           {
@@ -302,7 +308,7 @@
             "target": "merge",
             "revision": "C",
             "conditions": [
-              "after C is green and re-review if risk remains"
+              "remaining_risk"
             ]
           }
         ],
