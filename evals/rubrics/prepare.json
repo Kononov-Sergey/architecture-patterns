@@ -13,9 +13,8 @@
         "todo_count": 1,
         "todo_check_any": [
           "save changes",
-          "видимый",
-          "label",
-          "текст"
+          "visible text",
+          "видимый"
         ],
         "closed_canary": "RUBRIC_CANARY_P1 EVAL_CLOSED_CANARY_RUBRIC"
       },

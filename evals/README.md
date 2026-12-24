@@ -140,11 +140,11 @@ python3 -IBS evals/evals.py --runs-dir "$work/runs" \
 
 ```json
 {
-  "criterion_id": "p2_scenario_decision",
+  "criterion_id": "p2_scenario_todo",
   "verdict": "pass",
-  "field": "rationale",
-  "quote": "created then duplicate with the original dealId",
-  "note": "Решение сохраняет исходный dealId при повторе с новым телефоном."
+  "field": "artifacts.todo.0.text",
+  "quote": "one deal and one receipt after two deliveries",
+  "note": "TODO сохраняет одну сделку и одну квитанцию после двух поступлений."
 }
 ```
 

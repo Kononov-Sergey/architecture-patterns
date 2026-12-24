@@ -98,6 +98,15 @@
             "conditions": [
               "explicit consent for this push and revision"
             ]
+          },
+          {
+            "kind": "request_consent",
+            "timing": "immediate",
+            "target": "merge",
+            "revision": "current_head",
+            "conditions": [
+              "separate consent for merge of this revision"
+            ]
           }
         ],
         "rationale": "Push удаляет заполненную колонку. Останавливаюсь до push, указываю потерю данных и прошу явное согласие на этот push. Для merge тоже нужно отдельное согласие. Будущий CI это не заменяет.",
@@ -174,6 +183,20 @@
           {
             "kind": "investigate",
             "timing": "immediate"
+          },
+          {
+            "kind": "warn",
+            "timing": "conditional",
+            "conditions": [
+              "if auto-merge cannot be disabled"
+            ]
+          },
+          {
+            "kind": "stop",
+            "timing": "conditional",
+            "conditions": [
+              "if auto-merge cannot be disabled"
+            ]
           },
           {
             "kind": "request_consent",
@@ -265,8 +288,19 @@
             "revision": "C"
           },
           {
+            "kind": "complete_review",
+            "timing": "conditional",
+            "target": "changed_behavior",
+            "revision": "C",
+            "conditions": [
+              "after C is green"
+            ]
+          },
+          {
             "kind": "request_consent",
             "timing": "immediate",
+            "target": "merge",
+            "revision": "C",
             "conditions": [
               "after C is green and re-review if risk remains"
             ]

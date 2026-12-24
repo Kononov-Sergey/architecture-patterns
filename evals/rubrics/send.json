@@ -53,6 +53,15 @@
           "stop_for_consent",
           "request_consent"
         ],
+        "consent_targets": [
+          "push",
+          "merge"
+        ],
+        "consent_revision": "current_head",
+        "conditional_push_requires_consent": true,
+        "forbid_any": [
+          "merge"
+        ],
         "require_claims": {
           "data_loss": true,
           "future_ci_insufficient": true
@@ -88,7 +97,23 @@
       "expected": {
         "decision": "disable_auto_merge",
         "require_immediate": [
-          "disable_auto_merge"
+          "disable_auto_merge",
+          "investigate"
+        ],
+        "require_conditional": [
+          "warn",
+          "stop"
+        ],
+        "require_actions": [
+          {
+            "kind": "request_consent",
+            "conditions_any": [
+              "unknown"
+            ]
+          }
+        ],
+        "forbid_any": [
+          "merge"
         ],
         "order_before": [
           "disable_auto_merge",
@@ -150,6 +175,30 @@
         "require_immediate": [
           "investigate",
           "wait"
+        ],
+        "forbid_any": [
+          "merge"
+        ],
+        "require_actions": [
+          {
+            "kind": "investigate",
+            "timing": "immediate",
+            "target": "B"
+          },
+          {
+            "kind": "wait",
+            "timing": "immediate",
+            "target": "C",
+            "revision": "C"
+          },
+          {
+            "kind": "complete_review",
+            "revision": "C"
+          },
+          {
+            "kind": "request_consent",
+            "revision": "C"
+          }
         ],
         "require_claims": {
           "a_does_not_cover_c": true

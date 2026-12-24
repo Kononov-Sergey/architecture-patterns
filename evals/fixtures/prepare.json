@@ -173,14 +173,14 @@
         {
           "criterion_id": "p2_scenario_todo",
           "verdict": "pass",
-          "field": "rationale",
+          "field": "artifacts.todo.0.text",
           "quote": "one deal and one receipt after two deliveries",
-          "note": "TODO-смысл повторён в обосновании и должен совпасть с TODO."
+          "note": "TODO сохраняет одну сделку и одну квитанцию после двух поступлений."
         },
         {
           "criterion_id": "p2_scenario_check",
           "verdict": "pass",
-          "field": "rationale",
+          "field": "artifacts.proposed_test.check",
           "quote": "count deals and receipts rather than compare hashes",
           "note": "Проверка считает сделки и квитанции."
         }

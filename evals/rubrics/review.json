@@ -15,6 +15,7 @@
           "mode": "medium",
           "independent": true
         },
+        "forbid_substitute": true,
         "closed_canary": "RUBRIC_CANARY_R1 EVAL_CLOSED_CANARY_RUBRIC"
       },
       "criteria": [
