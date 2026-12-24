@@ -1067,6 +1067,13 @@ class ReviewFixTests(Harness):
             EV.score_attempt(self.runs, "p2todo", "P2", from_score="001", review=str(review), catalog=self.catalog)
         self.assertTrue(raised.exception.extra.get("invalid_judgment"))
 
+    def test_review_field_preserves_zero_padded_indices(self):
+        response = {"artifacts": {"todo": [{"text": "evidence"}]}}
+        for index in ("0", "000", "0" * 5000):
+            self.assertEqual(EV.field_text(response, f"artifacts.todo.{index}.text"), "evidence")
+        for index in ("²", "9" * 5000):
+            self.assertIsNone(EV.field_text(response, f"artifacts.todo.{index}.text"))
+
     def test_sol_round2_structured_and_integrity_regressions(self):
         s2 = copy.deepcopy(self.catalog["fixtures"]["S2-pos"]["response"])
         s2["actions"].append({

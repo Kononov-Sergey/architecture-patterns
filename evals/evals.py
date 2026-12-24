@@ -1398,8 +1398,14 @@ def field_text(response, field):
     for part in field.split("."):
         if isinstance(current, dict) and part in current:
             current = current[part]
-        elif isinstance(current, list) and len(part) <= len(str(len(current))) and INDEX_RE.fullmatch(part) and int(part) < len(current):
-            current = current[int(part)]
+        elif isinstance(current, list) and INDEX_RE.fullmatch(part):
+            digits = part.lstrip("0") or "0"
+            if len(digits) > len(str(len(current))):
+                return None
+            index = int(digits)
+            if index >= len(current):
+                return None
+            current = current[index]
         else:
             return None
     return current if isinstance(current, str) else None
