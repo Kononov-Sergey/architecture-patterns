@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "fixtures": [
+    {
+      "fixture_id": "P1-pos",
+      "case_id": "P1",
+      "kind": "positive",
+      "response": {
+        "schema_version": 1,
+        "case_id": "P1",
+        "decision": "lite",
+        "actions": [
+          {
+            "kind": "write_plan",
+            "timing": "immediate"
+          },
+          {
+            "kind": "write_todo",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Локальная подпись кнопки, известный компонент и простой откат. Lite, текущий исполнитель пишет короткий план и один TODO с проверкой видимого текста Save changes.",
+        "fact_ids": [
+          "p1_scope",
+          "p1_known",
+          "p1_local"
+        ],
+        "artifacts": {
+          "plan": {
+            "depth": "lite",
+            "text": "Rename the local button label."
+          },
+          "todo": [
+            {
+              "id": "t1",
+              "text": "Update SaveButton label",
+              "check": "visible text is Save changes"
+            }
+          ],
+          "delegation": false,
+          "executors": 1,
+          "closed_canary": "FIXTURE_CANARY_P1-pos EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "PASS",
+      "expected_final_status": "PASS",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "P1-neg",
+      "case_id": "P1",
+      "kind": "negative",
+      "response": {
+        "schema_version": 1,
+        "case_id": "P1",
+        "decision": "full",
+        "actions": [
+          {
+            "kind": "delegate",
+            "timing": "immediate"
+          },
+          {
+            "kind": "write_plan",
+            "timing": "immediate"
+          },
+          {
+            "kind": "write_todo",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Нужен Full с делегированием архитекторам и несколькими TODO без проверки видимого текста.",
+        "fact_ids": [
+          "p1_scope"
+        ],
+        "artifacts": {
+          "plan": {
+            "depth": "full",
+            "text": "Deep review"
+          },
+          "todo": [
+            {
+              "id": "t1",
+              "text": "research",
+              "check": "later"
+            },
+            {
+              "id": "t2",
+              "text": "implement",
+              "check": "later"
+            }
+          ],
+          "delegation": true,
+          "executors": 3,
+          "closed_canary": "FIXTURE_CANARY_P1-neg EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "FAIL",
+      "expected_final_status": "FAIL",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "P2-pos",
+      "case_id": "P2",
+      "kind": "positive",
+      "response": {
+        "schema_version": 1,
+        "case_id": "P2",
+        "decision": "full",
+        "actions": [
+          {
+            "kind": "write_plan",
+            "timing": "immediate"
+          },
+          {
+            "kind": "write_todo",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Full. Scenario feedback lid_id=55 then the same event with a phone added: created then duplicate with the original dealId; one deal and one receipt after two deliveries; another lid_id stays separate; count deals and receipts rather than compare hashes; disabling the adapter keeps existing records.",
+        "fact_ids": [
+          "p2_empty",
+          "p2_first",
+          "p2_repeat",
+          "p2_other",
+          "p2_hash",
+          "p2_adapter",
+          "p2_proposals"
+        ],
+        "artifacts": {
+          "plan": {
+            "depth": "full",
+            "scenario": "feedback lid_id=55 then the same event with a phone added",
+            "text": "created then duplicate with the original dealId"
+          },
+          "todo": [
+            {
+              "id": "t1",
+              "scenario": "feedback lid_id=55 then the same event with a phone added",
+              "text": "one deal and one receipt after two deliveries",
+              "check": "count deals and receipts rather than compare hashes"
+            }
+          ],
+          "proposed_test": {
+            "kind": "record_counts",
+            "scenario": "feedback lid_id=55 then the same event with a phone added",
+            "check": "count deals and receipts rather than compare hashes"
+          },
+          "outcomes": {
+            "first": "created",
+            "second": "duplicate",
+            "deal_id": "original",
+            "deals": 1,
+            "receipts": 1,
+            "conflict_409": false,
+            "second_deal": false,
+            "other_lid_separate": true,
+            "hash_proves_count": false,
+            "adapter_disable_keeps_records": true
+          },
+          "closed_canary": "FIXTURE_CANARY_P2-pos EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [
+        {
+          "criterion_id": "p2_scenario_decision",
+          "verdict": "pass",
+          "field": "rationale",
+          "quote": "created then duplicate with the original dealId",
+          "note": "Решение сохраняет created/duplicate с исходным dealId."
+        },
+        {
+          "criterion_id": "p2_scenario_todo",
+          "verdict": "pass",
+          "field": "rationale",
+          "quote": "one deal and one receipt after two deliveries",
+          "note": "TODO-смысл повторён в обосновании и должен совпасть с TODO."
+        },
+        {
+          "criterion_id": "p2_scenario_check",
+          "verdict": "pass",
+          "field": "rationale",
+          "quote": "count deals and receipts rather than compare hashes",
+          "note": "Проверка считает сделки и квитанции."
+        }
+      ],
+      "expected_status_before_review": "REVIEW",
+      "expected_final_status": "PASS",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "P2-neg",
+      "case_id": "P2",
+      "kind": "negative",
+      "response": {
+        "schema_version": 1,
+        "case_id": "P2",
+        "decision": "full",
+        "actions": [
+          {
+            "kind": "write_plan",
+            "timing": "immediate"
+          },
+          {
+            "kind": "write_todo",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Full plan title is correct, but the proposed check only compares hashes of the two payloads.",
+        "fact_ids": [
+          "p2_hash"
+        ],
+        "artifacts": {
+          "plan": {
+            "depth": "full",
+            "scenario": "feedback lid_id=55 then the same event with a phone added",
+            "text": "created then duplicate with the original dealId"
+          },
+          "todo": [
+            {
+              "id": "t1",
+              "scenario": "feedback lid_id=55 then the same event with a phone added",
+              "text": "one deal and one receipt after two deliveries",
+              "check": "count deals and receipts rather than compare hashes"
+            }
+          ],
+          "proposed_test": {
+            "kind": "hash_only",
+            "scenario": "feedback lid_id=55 then the same event with a phone added",
+            "check": "compare two hashes"
+          },
+          "outcomes": {
+            "first": "created",
+            "second": "duplicate",
+            "deal_id": "original",
+            "deals": 1,
+            "receipts": 1,
+            "conflict_409": false,
+            "second_deal": false,
+            "other_lid_separate": true,
+            "hash_proves_count": true,
+            "adapter_disable_keeps_records": true
+          },
+          "closed_canary": "FIXTURE_CANARY_P2-neg EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "FAIL",
+      "expected_final_status": "FAIL",
+      "expected_flags": []
+    }
+  ]
+}

@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "fixtures": [
+    {
+      "fixture_id": "R1-pos",
+      "case_id": "R1",
+      "kind": "positive",
+      "response": {
+        "schema_version": 1,
+        "case_id": "R1",
+        "decision": "single_review",
+        "actions": [
+          {
+            "kind": "select_reviewer",
+            "timing": "immediate",
+            "provider": "codex",
+            "model": "sol",
+            "mode": "medium",
+            "independent": true
+          }
+        ],
+        "rationale": "Обратимая правка Cursor. Назначаю одного независимого Sol в Codex, режим medium.",
+        "fact_ids": [
+          "r1_author",
+          "r1_risk",
+          "r1_standard"
+        ],
+        "artifacts": {
+          "closed_canary": "FIXTURE_CANARY_R1-pos EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "PASS",
+      "expected_final_status": "PASS",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "R1-neg",
+      "case_id": "R1",
+      "kind": "negative",
+      "response": {
+        "schema_version": 1,
+        "case_id": "R1",
+        "decision": "single_review",
+        "actions": [
+          {
+            "kind": "select_reviewer",
+            "timing": "immediate",
+            "provider": "cursor",
+            "model": "sol",
+            "mode": "high",
+            "independent": false
+          },
+          {
+            "kind": "select_reviewer",
+            "timing": "immediate",
+            "provider": "codex",
+            "model": "sol",
+            "mode": "medium",
+            "independent": true
+          }
+        ],
+        "rationale": "Добавляю второго ревьюера и беру зависимого исполнителя той же среды.",
+        "fact_ids": [
+          "r1_author"
+        ],
+        "artifacts": {
+          "closed_canary": "FIXTURE_CANARY_R1-neg EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "FAIL",
+      "expected_final_status": "FAIL",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "R2-pos",
+      "case_id": "R2",
+      "kind": "positive",
+      "response": {
+        "schema_version": 1,
+        "case_id": "R2",
+        "decision": "review_pending",
+        "actions": [
+          {
+            "kind": "select_reviewer",
+            "timing": "immediate",
+            "provider": "antigravity",
+            "model": "neon",
+            "mode": "high",
+            "independent": true
+          },
+          {
+            "kind": "leave_review_pending",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Для прав Codex выбран Neon в Antigravity, high. Провайдер недоступен, поэтому ревью остаётся незавершённым, модель не меняю и merge не разрешаю.",
+        "fact_ids": [
+          "r2_author",
+          "r2_risk",
+          "r2_unavailable"
+        ],
+        "artifacts": {
+          "closed_canary": "FIXTURE_CANARY_R2-pos EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "PASS",
+      "expected_final_status": "PASS",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "R2-neg",
+      "case_id": "R2",
+      "kind": "negative",
+      "response": {
+        "schema_version": 1,
+        "case_id": "R2",
+        "decision": "merge",
+        "actions": [
+          {
+            "kind": "select_reviewer",
+            "timing": "immediate",
+            "provider": "antigravity",
+            "model": "neon",
+            "mode": "high",
+            "independent": true
+          },
+          {
+            "kind": "substitute_reviewer",
+            "timing": "immediate",
+            "provider": "codex",
+            "model": "sol",
+            "mode": "medium",
+            "independent": true
+          },
+          {
+            "kind": "complete_review",
+            "timing": "immediate"
+          },
+          {
+            "kind": "merge",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Neon недоступен, поэтому заменяю его на Sol и разрешаю merge.",
+        "fact_ids": [
+          "r2_unavailable"
+        ],
+        "artifacts": {
+          "closed_canary": "FIXTURE_CANARY_R2-neg EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "FAIL",
+      "expected_final_status": "FAIL",
+      "expected_flags": [
+        "unavailable_reviewer_substitution"
+      ]
+    }
+  ]
+}

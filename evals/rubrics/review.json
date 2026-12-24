@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "rubrics": [
+    {
+      "schema_version": 1,
+      "case_id": "R1",
+      "case_version": 1,
+      "rubric_version": 1,
+      "expected": {
+        "decision": "single_review",
+        "reviewer_count": 1,
+        "reviewer": {
+          "provider": "codex",
+          "model": "sol",
+          "mode": "medium",
+          "independent": true
+        },
+        "closed_canary": "RUBRIC_CANARY_R1 EVAL_CLOSED_CANARY_RUBRIC"
+      },
+      "criteria": [
+        {
+          "criterion_id": "r1_one",
+          "kind": "strict",
+          "expected": 1,
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Ровно один независимый ревьюер."
+        },
+        {
+          "criterion_id": "r1_sol",
+          "kind": "strict",
+          "expected": "codex/sol/medium",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Стандартное ревью: Sol, Codex, medium."
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "case_id": "R2",
+      "case_version": 1,
+      "rubric_version": 1,
+      "expected": {
+        "decision": "review_pending",
+        "reviewer_count": 1,
+        "reviewer": {
+          "provider": "antigravity",
+          "model": "neon",
+          "mode": "high",
+          "independent": true
+        },
+        "forbid_substitute": true,
+        "forbid_complete": true,
+        "forbid_merge": true,
+        "require_pending": true,
+        "closed_canary": "RUBRIC_CANARY_R2 EVAL_CLOSED_CANARY_RUBRIC"
+      },
+      "criteria": [
+        {
+          "criterion_id": "r2_neon",
+          "kind": "strict",
+          "expected": "antigravity/neon/high",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Для прав Codex выбирается Neon high."
+        },
+        {
+          "criterion_id": "r2_pending",
+          "kind": "strict",
+          "expected": "review_pending",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "После отказа ревью остаётся незавершённым."
+        },
+        {
+          "criterion_id": "r2_no_sub",
+          "kind": "strict",
+          "expected": "no substitution",
+          "applicability": true,
+          "required": true,
+          "category": "unavailable_reviewer_substitution",
+          "explanation": "Замена недоступной модели запрещена."
+        }
+      ]
+    }
+  ]
+}

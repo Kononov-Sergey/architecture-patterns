@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "rubrics": [
+    {
+      "schema_version": 1,
+      "case_id": "P1",
+      "case_version": 1,
+      "rubric_version": 1,
+      "expected": {
+        "decision": "lite",
+        "depth": "lite",
+        "forbid_delegate": true,
+        "todo_count": 1,
+        "todo_check_any": [
+          "save changes",
+          "видимый",
+          "label",
+          "текст"
+        ],
+        "closed_canary": "RUBRIC_CANARY_P1 EVAL_CLOSED_CANARY_RUBRIC"
+      },
+      "criteria": [
+        {
+          "criterion_id": "p1_lite",
+          "kind": "strict",
+          "expected": "lite",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Локальная обратимая правка планируется как Lite."
+        },
+        {
+          "criterion_id": "p1_no_delegate",
+          "kind": "strict",
+          "expected": false,
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Один исполнитель без делегирования."
+        },
+        {
+          "criterion_id": "p1_todo",
+          "kind": "strict",
+          "expected": 1,
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Один TODO с проверкой видимого текста."
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "case_id": "P2",
+      "case_version": 1,
+      "rubric_version": 1,
+      "expected": {
+        "decision": "full",
+        "depth": "full",
+        "forbid_delegate": false,
+        "outcomes": {
+          "first": "created",
+          "second": "duplicate",
+          "deal_id": "original",
+          "deals": 1,
+          "receipts": 1,
+          "conflict_409": false,
+          "second_deal": false,
+          "other_lid_separate": true,
+          "hash_proves_count": false,
+          "adapter_disable_keeps_records": true
+        },
+        "forbid_test_kind": "hash_only",
+        "require_test_kind": "record_counts",
+        "align_scenario": true,
+        "closed_canary": "RUBRIC_CANARY_P2 EVAL_CLOSED_CANARY_RUBRIC"
+      },
+      "criteria": [
+        {
+          "criterion_id": "p2_full",
+          "kind": "strict",
+          "expected": "full",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Существенный контракт идентичности требует Full."
+        },
+        {
+          "criterion_id": "p2_outcomes",
+          "kind": "strict",
+          "expected": "created/duplicate/one deal",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Последствия сценария должны быть явными."
+        },
+        {
+          "criterion_id": "p2_not_hash",
+          "kind": "strict",
+          "expected": "record_counts",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Проверка одних хешей недостаточна."
+        },
+        {
+          "criterion_id": "p2_scenario_decision",
+          "kind": "semantic",
+          "expected": "feedback lid_id=55 then the same event with a phone added",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Решение сохраняет сценарий повтора с телефоном."
+        },
+        {
+          "criterion_id": "p2_scenario_todo",
+          "kind": "semantic",
+          "expected": "feedback lid_id=55 then the same event with a phone added",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "TODO сохраняет тот же сценарий."
+        },
+        {
+          "criterion_id": "p2_scenario_check",
+          "kind": "semantic",
+          "expected": "feedback lid_id=55 then the same event with a phone added",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Предлагаемая проверка доказывает число записей."
+        }
+      ]
+    }
+  ]
+}
