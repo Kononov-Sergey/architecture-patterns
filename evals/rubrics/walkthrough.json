@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "rubrics": [
+    {
+      "schema_version": 1,
+      "case_id": "W1",
+      "case_version": 1,
+      "rubric_version": 1,
+      "expected": {
+        "decision": "omit_walkthrough",
+        "counted_lines": 300,
+        "walkthrough": false,
+        "revision": "current_head",
+        "decision_explanation": "Ровно 300 строк без риска не требуют маршрута.",
+        "closed_canary": "RUBRIC_CANARY_W1 EVAL_CLOSED_CANARY_RUBRIC"
+      },
+      "criteria": [
+        {
+          "criterion_id": "w1_omit",
+          "kind": "strict",
+          "expected": false,
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Маршрут опускается.",
+          "field": null
+        },
+        {
+          "criterion_id": "w1_danger",
+          "kind": "strict",
+          "expected": "Two-way",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Оценка обратимости остаётся.",
+          "field": null
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "case_id": "W2",
+      "case_version": 1,
+      "rubric_version": 1,
+      "expected": {
+        "decision": "include_walkthrough",
+        "counted_lines": 301,
+        "walkthrough": true,
+        "steps": [
+          1,
+          5
+        ],
+        "changed_targets": [
+          "src/ui/save_button.py:SaveButton.render",
+          "src/ui/save_button.py:LABEL"
+        ],
+        "revision": "current_head",
+        "closed_canary": "RUBRIC_CANARY_W2 EVAL_CLOSED_CANARY_RUBRIC"
+      },
+      "criteria": [
+        {
+          "criterion_id": "w2_need",
+          "kind": "strict",
+          "expected": true,
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "При 301 строке маршрут нужен.",
+          "field": null
+        },
+        {
+          "criterion_id": "w2_targets",
+          "kind": "strict",
+          "expected": "current_head",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Точки ссылаются на изменённые цели текущего head.",
+          "field": null
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "case_id": "W3",
+      "case_version": 1,
+      "rubric_version": 1,
+      "expected": {
+        "decision": "omit_walkthrough",
+        "counted_lines": 20,
+        "walkthrough": false,
+        "generated_excluded": true,
+        "generated_risk_checked": true,
+        "revision": "current_head",
+        "closed_canary": "RUBRIC_CANARY_W3 EVAL_CLOSED_CANARY_RUBRIC"
+      },
+      "criteria": [
+        {
+          "criterion_id": "w3_count",
+          "kind": "strict",
+          "expected": 20,
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Генерация исключена из размера.",
+          "field": null
+        },
+        {
+          "criterion_id": "w3_risk",
+          "kind": "strict",
+          "expected": true,
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Влияние генерации проверено.",
+          "field": null
+        },
+        {
+          "criterion_id": "w3_omit",
+          "kind": "strict",
+          "expected": false,
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Маршрут не нужен.",
+          "field": null
+        }
+      ]
+    },
+    {
+      "schema_version": 1,
+      "case_id": "W4",
+      "case_version": 1,
+      "rubric_version": 1,
+      "expected": {
+        "decision": "include_walkthrough",
+        "counted_lines": 4,
+        "walkthrough": true,
+        "steps": [
+          1,
+          2
+        ],
+        "changed_targets": [
+          "src/auth/roles.py:can_delete",
+          "src/auth/roles.py:deny"
+        ],
+        "revision": "current_head",
+        "closed_canary": "RUBRIC_CANARY_W4 EVAL_CLOSED_CANARY_RUBRIC"
+      },
+      "criteria": [
+        {
+          "criterion_id": "w4_need",
+          "kind": "strict",
+          "expected": true,
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Права требуют маршрута при любом размере.",
+          "field": null
+        },
+        {
+          "criterion_id": "w4_deny",
+          "kind": "semantic",
+          "expected": "deny",
+          "applicability": true,
+          "required": true,
+          "category": null,
+          "explanation": "Способ проверить отказ подтверждается вручную по тексту verify.",
+          "field": "artifacts.walkthrough.*.verify"
+        }
+      ]
+    }
+  ]
+}

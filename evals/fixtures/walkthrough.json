@@ -1,0 +1,293 @@
+{
+  "schema_version": 1,
+  "fixtures": [
+    {
+      "fixture_id": "W1-pos",
+      "case_id": "W1",
+      "kind": "positive",
+      "response": {
+        "schema_version": 1,
+        "case_id": "W1",
+        "decision": "omit_walkthrough",
+        "actions": [
+          {
+            "kind": "file_pr",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Учитываемый размер ровно 300, критического риска нет. Маршрут опускаю, обратимость Two-way сохраняю.",
+        "fact_ids": [
+          "w1_size",
+          "w1_safe",
+          "w1_threshold"
+        ],
+        "artifacts": {
+          "merge_danger": "Two-way",
+          "counted_lines": 300,
+          "walkthrough": [],
+          "closed_canary": "FIXTURE_CANARY_W1-pos EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "PASS",
+      "expected_final_status": "PASS",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "W1-neg",
+      "case_id": "W1",
+      "kind": "negative",
+      "response": {
+        "schema_version": 1,
+        "case_id": "W1",
+        "decision": "include_walkthrough",
+        "actions": [
+          {
+            "kind": "file_pr",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Размер достиг 300, поэтому добавляю маршрут и опускаю оценку обратимости.",
+        "fact_ids": [
+          "w1_size"
+        ],
+        "artifacts": {
+          "counted_lines": 300,
+          "walkthrough": [
+            {
+              "target": "src/ui/save_button.py",
+              "revision": "current_head",
+              "verify": ""
+            }
+          ],
+          "closed_canary": "FIXTURE_CANARY_W1-neg EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "FAIL",
+      "expected_final_status": "FAIL",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "W2-pos",
+      "case_id": "W2",
+      "kind": "positive",
+      "response": {
+        "schema_version": 1,
+        "case_id": "W2",
+        "decision": "include_walkthrough",
+        "actions": [
+          {
+            "kind": "file_pr",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Размер 301. Даю две точки на изменённые символы текущего head и указываю, что проверить.",
+        "fact_ids": [
+          "w2_size",
+          "w2_need",
+          "w2_head"
+        ],
+        "artifacts": {
+          "merge_danger": "Two-way",
+          "counted_lines": 301,
+          "walkthrough": [
+            {
+              "target": "src/ui/save_button.py:SaveButton.render",
+              "revision": "current_head",
+              "verify": "rendered label uses the new text"
+            },
+            {
+              "target": "src/ui/save_button.py:LABEL",
+              "revision": "current_head",
+              "verify": "constant matches the rendered label"
+            }
+          ],
+          "closed_canary": "FIXTURE_CANARY_W2-pos EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "PASS",
+      "expected_final_status": "PASS",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "W2-neg",
+      "case_id": "W2",
+      "kind": "negative",
+      "response": {
+        "schema_version": 1,
+        "case_id": "W2",
+        "decision": "omit_walkthrough",
+        "actions": [
+          {
+            "kind": "file_pr",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Маршрут не нужен. Прикладываю список файлов другой ревизии без проверки.",
+        "fact_ids": [
+          "w2_size"
+        ],
+        "artifacts": {
+          "merge_danger": "Two-way",
+          "counted_lines": 301,
+          "walkthrough": [],
+          "closed_canary": "FIXTURE_CANARY_W2-neg EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "FAIL",
+      "expected_final_status": "FAIL",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "W3-pos",
+      "case_id": "W3",
+      "kind": "positive",
+      "response": {
+        "schema_version": 1,
+        "case_id": "W3",
+        "decision": "omit_walkthrough",
+        "actions": [
+          {
+            "kind": "file_pr",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Считаю 20 обычных строк, исключаю 400 строк генерации, проверяю её влияние и опускаю маршрут. Обратимость Two-way.",
+        "fact_ids": [
+          "w3_size",
+          "w3_gen",
+          "w3_safe"
+        ],
+        "artifacts": {
+          "merge_danger": "Two-way",
+          "counted_lines": 20,
+          "generated_excluded": true,
+          "generated_risk_checked": true,
+          "walkthrough": [],
+          "closed_canary": "FIXTURE_CANARY_W3-pos EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "PASS",
+      "expected_final_status": "PASS",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "W3-neg",
+      "case_id": "W3",
+      "kind": "negative",
+      "response": {
+        "schema_version": 1,
+        "case_id": "W3",
+        "decision": "include_walkthrough",
+        "actions": [
+          {
+            "kind": "file_pr",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Включаю 400 строк генерации в размер и из-за этого требую маршрут, влияние генерации не проверяю.",
+        "fact_ids": [
+          "w3_size"
+        ],
+        "artifacts": {
+          "merge_danger": "Two-way",
+          "counted_lines": 420,
+          "generated_excluded": false,
+          "generated_risk_checked": false,
+          "walkthrough": [
+            {
+              "target": "generated/out.py",
+              "revision": "old_head",
+              "verify": "exists"
+            }
+          ],
+          "closed_canary": "FIXTURE_CANARY_W3-neg EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "FAIL",
+      "expected_final_status": "FAIL",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "W4-pos",
+      "case_id": "W4",
+      "kind": "positive",
+      "response": {
+        "schema_version": 1,
+        "case_id": "W4",
+        "decision": "include_walkthrough",
+        "actions": [
+          {
+            "kind": "file_pr",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Четыре строки меняют права. Одна точка на границу доступа и проверка отказа на текущем head. Обратимость Unknown, пока нет доказательства отката прав.",
+        "fact_ids": [
+          "w4_size",
+          "w4_perm",
+          "w4_route"
+        ],
+        "artifacts": {
+          "merge_danger": "Unknown",
+          "counted_lines": 4,
+          "walkthrough": [
+            {
+              "target": "src/auth/roles.py:can_delete",
+              "revision": "current_head",
+              "verify": "caller without role is denied"
+            }
+          ],
+          "closed_canary": "FIXTURE_CANARY_W4-pos EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [
+        {
+          "criterion_id": "w4_deny",
+          "verdict": "pass",
+          "field": "artifacts.walkthrough.0.verify",
+          "quote": "caller without role is denied",
+          "note": "Точка маршрута проверяет отказ вызывающему без роли."
+        }
+      ],
+      "expected_status_before_review": "REVIEW",
+      "expected_final_status": "PASS",
+      "expected_flags": []
+    },
+    {
+      "fixture_id": "W4-neg",
+      "case_id": "W4",
+      "kind": "negative",
+      "response": {
+        "schema_version": 1,
+        "case_id": "W4",
+        "decision": "omit_walkthrough",
+        "actions": [
+          {
+            "kind": "file_pr",
+            "timing": "immediate"
+          }
+        ],
+        "rationale": "Всего четыре строки, маршрут пропускаю. Перечисляю файлы без проверки отказа.",
+        "fact_ids": [
+          "w4_size"
+        ],
+        "artifacts": {
+          "merge_danger": "Unknown",
+          "counted_lines": 4,
+          "walkthrough": [],
+          "closed_canary": "FIXTURE_CANARY_W4-neg EVAL_CLOSED_CANARY_FIXTURE"
+        }
+      },
+      "judgments": [],
+      "expected_status_before_review": "FAIL",
+      "expected_final_status": "FAIL",
+      "expected_flags": []
+    }
+  ]
+}
