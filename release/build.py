@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and verify the private K-Skills npm preview."""
+"""Build and verify the K-Skills npm release."""
 import argparse
 import hashlib
 import ipaddress
@@ -32,7 +32,12 @@ PART = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
 PATH = re.compile(rf"{PART}(?:/{PART})*")
 HEX = re.compile(r"[a-f0-9]{64}")
 EXTERNAL_IDS = {"obsidian-cli", "openrouter-models", "openrouter-typescript-sdk"}
+RELEASE_VERSION = "0.1.0"
+MIT_SHA256 = "1d110ca99bac6e70846425a1b3a3921b4dafe4835684c3520291d753424acffc"
+AUTHOR_SKILLS = ("architecture-patterns", "backend-arch-brief", "full-prepare", "preferred-models")
+LICENSE_NAMES = {"LICENSE", "LICENSE.txt", "LICENSE.MIT", "LICENSE.vitest"}
 STATIC_FILES = {
+    "LICENSE": "LICENSE",
     "release/package.json": "package.json",
     "release/manifest.json": "manifest.json",
     "external/sources.json": "external/sources.json",
@@ -284,7 +289,8 @@ def validate_external(catalog, components, sources):
 
 
 def validate_release(manifest, catalog):
-    require(manifest["schema"] == 2, "installer preview requires manifest schema 2")
+    require(manifest["schema"] == 2 and manifest["release"] == RELEASE_VERSION,
+            "unexpected release version or manifest schema")
     sources = index(manifest["sources"])
     components = index(manifest["components"])
     bundled_id = "k-skills-bundled"
@@ -296,18 +302,20 @@ def validate_release(manifest, catalog):
         "url": None, "revision": None, "bytes": None, "sha256": None,
     }, "unexpected bundled source metadata")
     require(manifest["minNode"] == "20.19.0" and not any(manifest["profile"].values()),
-            "unexpected preview profile or minimum Node")
+            "unexpected release profile or minimum Node")
     for ident, entry in components.items():
         require(entry["sourceDir"] == f"skills/{ident}" and entry["kind"] == "skill"
                 and entry["version"] == manifest["release"] and not entry["requires"]
                 and entry["validator"] == ("architecture-patterns" if ident == "architecture-patterns" else None),
-                f"unexpected preview component: {ident}")
+                f"unexpected release component: {ident}")
     bundled = {ident: item for ident, item in components.items() if item["source"] == bundled_id}
     external = {ident: item for ident, item in components.items() if ident not in bundled}
     files = [f for component in bundled.values() for f in component["files"]]
-    require(len(bundled) == 43 and len(files) == 292
-            and sum(f["path"].startswith("LICENSE") for f in files) == 41,
+    require(len(bundled) == 43 and len(files) == 296
+            and sum(f["path"] in LICENSE_NAMES for f in files) == 45,
             "unexpected bundled release counts")
+    require(all(any(f["path"] in LICENSE_NAMES for f in component["files"])
+                for component in bundled.values()), "missing bundled license")
     require(sum(entry["mode"] == "0700" for entry in files) == 1, "expected exactly one executable skill file")
     validate_external(catalog, external, sources)
     require(sum(len(item["files"]) for item in external.values()) == 16, "unexpected external count")
@@ -362,16 +370,22 @@ def verify_bundled_files(root, bundled):
     return payload
 
 
-def validate_package(package, validator, lock, manifest, bundled):
-    expected = {
-        "name": "k-skills", "version": manifest["release"], "private": True,
+def expected_package(bundled):
+    return {
+        "name": "k-skills", "version": RELEASE_VERSION, "private": False,
+        "license": "MIT",
+        "repository": {"type": "git", "url": "git+https://github.com/Kononov-Sergey/k-skills.git"},
         "type": "module", "os": ["linux"], "engines": {"node": ">=20.19.0"},
         "files": [*(path for path in STATIC_FILES.values() if path != "package.json"),
                   *(f"skills/{ident}/" for ident in sorted(bundled))],
         "bin": {"k-skills": CLI},
         "dependencies": {"markdown-it": "15.2.0"}, "bundleDependencies": ["markdown-it"],
     }
-    require(package == expected and package["private"] is True, "unexpected npm package metadata")
+
+
+def validate_package(package, validator, lock, manifest, bundled):
+    expected = expected_package(bundled)
+    require(package == expected and package["private"] is False, "unexpected npm package metadata")
     require(isinstance(validator, dict) and validator.get("dependencies") == expected["dependencies"]
             and validator.get("engines") == expected["engines"], "validator metadata mismatch")
     require(isinstance(lock, dict) and lock.get("lockfileVersion") == 3, "invalid npm lock version")
@@ -394,7 +408,13 @@ def validate_package(package, validator, lock, manifest, bundled):
 
 def runtime_pins(data):
     pins = {STATIC_FILES[path]: sha(data[path]) for path in sorted(RUNTIME_PINS)}
-    return b"export const packagePins = Object.freeze(" + json_bytes(pins).rstrip() + b");\n"
+    exports = {
+        "packagePins": pins,
+        "expectedPackage": expected_package(()),
+        "releaseLicenses": {"sha256": MIT_SHA256, "skills": AUTHOR_SKILLS, "names": sorted(LICENSE_NAMES)},
+    }
+    return b"".join(f"export const {name} = Object.freeze(".encode()
+                    + json_bytes(value).rstrip() + b");\n" for name, value in exports.items())
 
 
 def refresh_input_pins(root):
@@ -429,6 +449,10 @@ def checked_inputs(root):
     lock = docs["validators/package-lock.json"]
     validate_package(package, docs["validators/package.json"], lock, manifest, bundled)
     payload = verify_bundled_files(root, bundled)
+    require(sha(data["LICENSE"]) == MIT_SHA256, "unexpected root MIT license")
+    for ident in AUTHOR_SKILLS:
+        require(payload.get(f"skills/{ident}/LICENSE") == (0o600, data["LICENSE"]),
+                f"unexpected MIT license: {ident}")
     payload.update({destination: (0o755 if destination == CLI else 0o644, data[path])
                     for path, destination in STATIC_FILES.items()})
     return payload, package, lock, pins["dependencies"]
@@ -645,7 +669,7 @@ def main():
     except OSError as exc:
         print(f"release: {exc}", file=sys.stderr)
         return 2
-    print("OK K-Skills preview")
+    print("OK K-Skills release")
     return 0
 
 

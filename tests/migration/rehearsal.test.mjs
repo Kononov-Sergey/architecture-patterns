@@ -154,8 +154,13 @@ function sandbox(t) {
   return fs.realpathSync(dir);
 }
 
-const source = locate(repo);
+const source = nestedCandidate(repo);
+assert.ok(source && stat(path.join(repo, 'SKILL.md'))?.isFile(), 'missing repository candidates');
 const initial = snapshot(source);
+const initialCompatible = snapshot(repo);
+assert.deepEqual(initial.entries, initialCompatible.entries);
+assert.deepEqual([...initial.bytes].filter(([name]) => name !== 'README.md'),
+  [...initialCompatible.bytes].filter(([name]) => name !== 'README.md'));
 
 function fixture(t, layout = '', bind) {
   const dir = sandbox(t);
@@ -475,6 +480,7 @@ test('unknown client target and nested ancestor links stop before copying', t =>
 });
 
 test('repository source stays intact', () => {
-  assert.equal(locate(repo), source);
+  assert.equal(nestedCandidate(repo), source);
   assert.deepEqual(snapshot(source), initial);
+  assert.deepEqual(snapshot(repo), initialCompatible);
 });

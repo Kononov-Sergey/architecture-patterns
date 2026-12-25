@@ -151,7 +151,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_all_catalog_entries_and_external_contract(self):
         payload, _, _, _ = b.checked_inputs(b.ROOT)
-        self.assertEqual(len(payload), 308)
+        self.assertEqual(len(payload), 313)
         self.assertEqual(len(b.validate_release(MANIFEST, CATALOG)), 43)
         self.assertEqual(CATALOG["openrouter-typescript-sdk"]["files"]["references/full-reference.md"]["source"],
                          "SKILL.md")

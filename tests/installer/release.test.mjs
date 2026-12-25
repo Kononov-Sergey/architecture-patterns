@@ -12,15 +12,15 @@ const catalog = JSON.parse(await readFile(new URL('../../external/sources.json',
 const cases = JSON.parse(await readFile(new URL('../release/manifest-cases.json', import.meta.url)));
 const parse = (value, sources = catalog) => parseReleaseManifest(Buffer.from(JSON.stringify(value)), sources);
 
-test('validates pinned preview, v1 example and the single executable exception', async () => {
+test('validates pinned release, v1 example and the single executable exception', async () => {
   const release = await loadRelease();
-  assert.equal(release.manifest.release, '0.0.0-preview.2');
+  assert.equal(release.manifest.release, '0.1.0');
   assert.equal(release.components.size, 46);
   assert.deepEqual(parse(cases.valid, {}).manifest.profile.roles, ['demo-reviewer']);
   const executable = [...release.components.values()].flatMap((entry) => entry.files
     .filter((file) => file.mode === '0700').map((file) => entry.id + '/' + file.path));
   assert.deepEqual(executable, ['babysit-pr/scripts/pr-wait']);
-  assert.ok(compareVersions('0.0.0-preview.10', '0.0.0-preview.2') > 0);
+  assert.ok(compareVersions('0.1.0-rc.10', '0.1.0-rc.2') > 0);
 });
 
 test('rejects undefined schema, invalid roles, executable mode drift and unresolved dependencies', () => {
