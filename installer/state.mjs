@@ -194,7 +194,7 @@ export async function withLocks(home, roots, mode, run) {
       const result = spawnSync('flock', ['-n', mode === 'shared' ? '-s' : '-x', '-E', '42', '3'],
         { stdio: ['ignore', 'ignore', 'pipe', file.fd] });
       if (result.error) throw result.error;
-      requireThat(result.status !== 42, 'Another K-Skills process holds the lock');
+      requireThat(result.status !== 42, 'Another KS Skills process holds the lock');
       if (result.status !== 0) throw new Error('flock failed');
     }
     requireThat(JSON.stringify(identities) === JSON.stringify(await rootIdentities(home, roots)),

@@ -125,7 +125,7 @@ async function wizard(context, options, io) {
   };
   const confirm = async (text) => requireThat((await ask(text + ' [y/N] '))?.toLowerCase() === 'y', 'Отменено');
   try {
-    write('K-Skills ' + context.release.manifest.release);
+    write('KS Skills ' + context.release.manifest.release);
     write('Клиенты: ' + clientNames.map((name) => name +
       (context.clients.some((c) => c.client === name && c.executable) ? ' ✓' : ' — недоступен')).join(', '));
     if (await hasJournal(context.home)) write('Обнаружена прерванная операция.');

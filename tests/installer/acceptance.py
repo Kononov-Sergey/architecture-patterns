@@ -208,6 +208,7 @@ class Archives(unittest.TestCase):
         def wizard(archive, action, patterns=(), consent=True, downgrade=False, noop=False,
                    arguments=(), after_confirmation=None):
             with Terminal(command(archive, *arguments), env, cwd) as terminal:
+                terminal.expect(r"KS Skills \d+\.\d+\.\d+")
                 terminal.expect("Действие:")
                 terminal.send(str(action))
                 if patterns:

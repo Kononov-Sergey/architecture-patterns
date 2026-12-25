@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and verify the K-Skills npm release."""
+"""Build and verify the KS Skills npm release."""
 import argparse
 import hashlib
 import ipaddress
@@ -676,7 +676,7 @@ def main():
     except OSError as exc:
         print(f"release: {exc}", file=sys.stderr)
         return 2
-    print("OK K-Skills release")
+    print("OK KS Skills release")
     return 0
 
 
