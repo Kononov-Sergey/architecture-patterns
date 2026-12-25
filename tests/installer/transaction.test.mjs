@@ -27,6 +27,24 @@ async function fixture(t) {
   return { context, home, prepared, plan, script: join(home, '.agents/skills/babysit-pr/scripts/pr-wait') };
 }
 
+test('discovers Cursor and Antigravity CLI aliases while preferring the existing names', async (t) => {
+  const { home } = await fixture(t);
+  const bin = join(home, 'bin');
+  const env = { HOME: home, PATH: bin };
+  for (const name of ['cursor-agent', 'agy']) {
+    await writeFile(join(bin, name), '', { mode: 0o700 });
+  }
+  const aliases = await discoverClients(env, []);
+  assert.deepEqual(aliases.map(({ executable }) => executable),
+    ['codex', 'cursor-agent', 'agy'].map((name) => join(bin, name)));
+  for (const name of ['cursor', 'antigravity']) {
+    await writeFile(join(bin, name), '', { mode: 0o700 });
+  }
+  const canonical = await discoverClients(env, []);
+  assert.deepEqual(canonical.map(({ executable }) => executable),
+    ['codex', 'cursor', 'antigravity'].map((name) => join(bin, name)));
+});
+
 test('reads strictly and rejects duplicate escaped keys, nonintegers and noncanonical state', () => {
   for (const raw of ['{"a":1,"\\u0061":2}', '2.0', '1e2', '{"constructor":0}', '"\\ud800"', '\ufeff{}']) {
     assert.throws(() => parseStrictJson(raw), raw);
