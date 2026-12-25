@@ -68,16 +68,18 @@ export async function mainMenu(context, options, receipt, interrupted, ask, writ
     if (interrupted) write('  Обнаружена прерванная операция.');
     write('└──────────────────────────────────────────');
     const destinations = installTargets(context.clients);
-    const available = destinations.length > 0;
+    const available = context.clients.some((c) => c.executable);
+    const full = destinations.length > 0 && uniqueClients(destinations);
     const tools = ['tools', missing.length ? 'Как установить недостающие инструменты' : 'Как проверить доступы'];
     const actions = [
-      ...(installed ? [['update', 'Обновить всё'], ['custom', 'Добавить или обновить выбранные скиллы']] :
-        available ? [['full', 'Установить полный набор · ' + context.release.components.size + ' скиллов'],
-          ['custom', 'Выбрать приложения и скиллы']] : []),
+      ...(installed ? [['update', 'Обновить всё']] : full ?
+        [['full', 'Установить полный набор · ' + context.release.components.size + ' скиллов']] : []),
+      ...(available ? [['custom', installed ? 'Добавить или обновить выбранные скиллы' : 'Выбрать приложения и скиллы']] : []),
       ['verify', 'Проверить установку'], ['more', 'Дополнительные действия'], tools,
     ];
     if (!available) write('  Клиенты не найдены. Проверьте PATH или установите хотя бы один клиент.');
-    if (available && !installed && !interrupted) {
+    if (available && !destinations.length) write('  Для указанной рабочей области клиент не найден. Выберите приложение вручную.');
+    if (full && !installed && !interrupted) {
       const external = Object.keys(context.release.catalog).length;
       write('  Полный набор → ' + destinations.map((c) => names[c.client] + ' / ' + c.scope).join(', '));
       write('  В пакете ' + (context.release.components.size - external) + ' · из внешних источников ' + external);
@@ -123,6 +125,10 @@ function installTargets(clients) {
   return explicit.length ? explicit.filter((c) => c.executable) : available;
 }
 
+function uniqueClients(items) {
+  return new Set(items.map((item) => item.client)).size === items.length;
+}
+
 export async function choose(action, context, receipt, ask, write) {
   const prior = receipt?.entries ?? [];
   if (action === 'update') return prior.map(({ client, scope, id }) => ({ client, scope, id }));
@@ -132,8 +138,16 @@ export async function choose(action, context, receipt, ask, write) {
   const same = (c, p) => p.client === c.client && p.scope === c.scope;
   const available = targets.filter((c) => !manage || prior.some((p) => same(c, p)));
   requireThat(available.length, 'Нет доступных клиентов для этого действия');
-  const chosen = action === 'full' ? defaults : await checklist('Приложения', available,
-    (c) => names[c.client] + ' / ' + c.scope, (c) => defaults.includes(c), ask, write);
+  const initial = uniqueClients(defaults) ? defaults : [];
+  let chosen = initial;
+  if (action !== 'full') {
+    for (;;) {
+      chosen = await checklist('Приложения · одна область на клиент', available,
+        (c) => names[c.client] + ' / ' + c.scope, (c) => initial.includes(c), ask, write);
+      if (uniqueClients(chosen)) break;
+      write('Выберите только одну область для каждого приложения.');
+    }
+  }
   requireThat(chosen.length, 'Клиенты для указанной рабочей области не найдены');
   const choices = chosen.flatMap((c) => {
     const ids = manage ? prior.filter((p) => same(c, p)).map((p) => p.id) : context.release.components.keys();

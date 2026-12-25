@@ -45,7 +45,7 @@ RELEASE_REQUIRES = {
     "full-send": ["preferred-models", "ponytail", "sol-loop", "file-pr", "babysit-pr"],
     "full-stop": ["full-send"],
     "sol-loop": ["preferred-models", "ponytail-review"],
-    "using-agent-skills": ["preferred-models"],
+    "using-agent-skills": ["preferred-models", "full-prepare", "full-send"],
 }
 SOURCE_DEFAULTS = dict.fromkeys(("owner", "license", "url", "bytes", "sha256"))
 BUNDLED_SOURCE = {**SOURCE_DEFAULTS, "id": "k-skills-bundled", "origin": None, "revision": None,

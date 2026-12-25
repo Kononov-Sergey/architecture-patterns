@@ -2408,6 +2408,14 @@
         {
           "id": "preferred-models",
           "version": "0.1.0"
+        },
+        {
+          "id": "full-prepare",
+          "version": "0.1.0"
+        },
+        {
+          "id": "full-send",
+          "version": "0.1.0"
         }
       ],
       "validator": null,

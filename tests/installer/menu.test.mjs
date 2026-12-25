@@ -104,3 +104,30 @@ test('selective version change keeps dependent skills compatible within the same
   assert.ok(targets.every((t) => t.client === 'cursor'));
   assert.deepEqual(targets.map((t) => t.id).sort(), ['full-prepare', 'interview-me', 'ponytail', 'preferred-models']);
 });
+
+test('unavailable workspace never silently redirects a full install or hides manual choice', async (t) => {
+  const context = await fixture(t, ['codex']);
+  const root = join(context.home, 'project');
+  await mkdir(root);
+  const roots = [{ client: 'cursor', root, scope: 'workspace' }];
+  context.clients = await discoverClients(context.env, roots);
+  const { ask, write, lines } = dialog('', '1', '1');
+  const action = await mainMenu(context, { roots }, null, false, ask, write);
+  assert.equal(action, 'custom');
+  assert.ok(lines.some((line) => line.includes('рабочей области клиент не найден')));
+  assert.ok(lines.every((line) => !line.includes('Клиенты не найдены') && !line.includes('Установить полный набор')));
+  assert.deepEqual(await choose(action, context, null, ask, write),
+    [{ client: 'codex', scope: 'user', id: 'architecture-patterns' }]);
+});
+
+test('selecting all scopes prompts again before the skill list', async (t) => {
+  const context = await fixture(t, ['cursor']);
+  const root = join(context.home, 'project');
+  await mkdir(root);
+  context.clients = await discoverClients(context.env, [{ client: 'cursor', root, scope: 'workspace' }]);
+  const { ask, write, lines } = dialog('*', '1 2', '', '1');
+  const selection = await choose('custom', context, null, ask, write);
+  assert.deepEqual(selection, [{ client: 'cursor', scope: 'workspace', id: 'architecture-patterns' }]);
+  assert.equal(lines.filter((line) => line.includes('только одну область')).length, 2);
+  assert.equal(lines.filter((line) => line.includes('Скиллы ·')).length, 1);
+});

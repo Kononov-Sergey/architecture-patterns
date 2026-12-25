@@ -249,6 +249,10 @@ class Archives(unittest.TestCase):
                     terminal.send("y")
                 if not noop:
                     terminal.expect(r"Применить этот план\? \[y/N\]")
+                    if not consent:
+                        terminal.send("d")
+                        terminal.expect("создать .*SKILL.md")
+                        terminal.expect(r"Применить этот план\? \[y/N\]")
                     if after_confirmation:
                         after_confirmation()
                         terminal.send("y")
@@ -308,6 +312,22 @@ class Archives(unittest.TestCase):
         shutil.rmtree(env["NPM_CONFIG_CACHE"])
         self.assertEqual(run(v3, "verify").returncode, 0)
         self.assertEqual(control.read_text(), "outside all destinations")
+        # Select a consumer alone, then update only a dependency in the next release.
+        def check_workflow(version):
+            entries = {e["id"]: e for e in json.loads(receipt.read_bytes())["entries"]
+                       if e["client"] == "antigravity"}
+            for ident in ("using-agent-skills", "full-prepare", "full-send", "preferred-models", "sol-loop"):
+                self.assertEqual(entries[ident]["version"], version)
+                self.assertTrue(all(dep["version"] == version for dep in entries[ident]["requires"]))
+            self.assertEqual(run(v3, "verify").returncode, 0)
+
+        wizard(v2, 1, ("antigravity / user / using-agent-skills",))
+        check_workflow("0.1.0")
+        wizard(v3, 2, ("antigravity / user / preferred-models",))
+        check_workflow("0.1.1")
+        wizard(v3, 7)
+        check_workflow("0.1.0")
+
         workspace = home / "workspace"
         workspace.mkdir()
 
