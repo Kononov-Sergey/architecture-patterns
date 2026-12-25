@@ -298,6 +298,24 @@ def adapt(data, edits, expected, output):
     return data
 
 
+OPENROUTER_READMES = {
+    'openrouter-models/README.md',
+    'openrouter-typescript-sdk/README.md',
+}
+
+
+def adapt_openrouter_readme(data, url, expected, output):
+    root = url.rsplit('/', 3)[0].replace('raw.githubusercontent.com/', 'github.com/', 1)
+    repository, revision = root.rsplit('/', 1)
+    blob = f'{repository}/blob/{revision}'.encode()
+    data = data.replace(b'(../../README.md#installing)', b'(' + blob + b'/README.md#installing)')
+    data = data.replace(b'(../openrouter-agent-migration/README.md)',
+                        b'(' + blob + b'/skills/openrouter-agent-migration/README.md)')
+    if digest(data) != expected:
+        raise PreparationError(f'OpenRouter README adaptation mismatch: {output}')
+    return data
+
+
 def write_tree(target, files):
     target.mkdir(mode=0o700)
     try:
@@ -334,10 +352,13 @@ def prepare_external(ids, destination, allow_download=False, **inputs):
     if local_root is None and allow_download is not True and any(job[3] for job in jobs):
         raise PreparationError('External skill preparation requires local files or download consent',
                                'EXTERNAL_DOWNLOAD_REQUIRED')
-    edits = load_edits() if any('resultSha256' in spec for _, spec, _, _ in jobs) else []
+    edits = load_edits() if any(
+        str(output) not in OPENROUTER_READMES and 'resultSha256' in spec
+        for output, spec, _, _ in jobs
+    ) else []
     files = []
     total = 0
-    for output, spec, local, _ in jobs:
+    for output, spec, local, url in jobs:
         if local is not None:
             data = read_local(local, spec['bytes'])
         elif local_root is not None:
@@ -347,7 +368,10 @@ def prepare_external(ids, destination, allow_download=False, **inputs):
         data = checked(data, spec, output)
         result_hash = spec.get('resultSha256')
         if result_hash is not None:
-            data = adapt(data, edits, result_hash, output)
+            if str(output) in OPENROUTER_READMES:
+                data = adapt_openrouter_readme(data, url, result_hash, output)
+            else:
+                data = adapt(data, edits, result_hash, output)
         total += len(data)
         if len(data) > MAX_FILE_BYTES or total > MAX_TOTAL_BYTES:
             raise PreparationError('External output exceeds preparation limits')

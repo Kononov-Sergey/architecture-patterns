@@ -20,6 +20,32 @@ URL = 'https://raw.githubusercontent.com/example/skills/' + 'a' * 40 + '/skills/
 
 
 class PreparationTests(unittest.TestCase):
+    def test_openrouter_readme_keeps_links_at_the_pinned_revision(self):
+        revision = 'a' * 40
+        blob = f'https://github.com/OpenRouterTeam/skills/blob/{revision}'.encode()
+        original = b'[install](../../README.md#installing) [migration](../openrouter-agent-migration/README.md)'
+        expected = (b'[install](' + blob + b'/README.md#installing) [migration](' +
+                    blob + b'/skills/openrouter-agent-migration/README.md)')
+        ids = ['openrouter-models', 'openrouter-typescript-sdk']
+        skill = b'# Skill'
+        catalog = {
+            name: {'repository': 'OpenRouterTeam/skills', 'revision': revision, 'files': {
+                'README.md': {'source': 'README.md', 'bytes': len(original),
+                              'sha256': PREPARE.digest(original), 'resultSha256': PREPARE.digest(expected)},
+                'SKILL.md': {'source': 'SKILL.md', 'bytes': len(skill), 'sha256': PREPARE.digest(skill)},
+            }} for name in ids
+        }
+        with tempfile.TemporaryDirectory() as directory, patch.object(PREPARE, 'load_json', return_value=catalog):
+            root = Path(directory)
+            for name in ids:
+                (root / name).mkdir()
+                (root / name / 'README.md').write_bytes(original)
+                (root / name / 'SKILL.md').write_bytes(skill)
+            target = root / 'prepared'
+            PREPARE.prepare_external(ids, str(target), localRoot=str(root))
+            for name in ids:
+                self.assertEqual((target / name / 'README.md').read_bytes(), expected)
+
     def test_proxy_uses_python_environment_rules_and_no_fallback(self):
         target = ('raw.githubusercontent.com', 443)
         upper = ('127.0.0.1', 12345)

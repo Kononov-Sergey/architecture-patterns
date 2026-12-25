@@ -8,6 +8,10 @@ import { compareVersions, expectedMode, fields, fileLimit, hashPattern, idPatter
 import { absolutePath, digest, inspectPathChain, readOrdinary, requireThat, within } from './state.mjs';
 
 export const clientNames = ['codex', 'cursor', 'antigravity'];
+const clientExecutableAliases = new Map([
+  ['cursor', 'cursor-agent'],
+  ['antigravity', 'agy'],
+]);
 export const pairKey = ({ client, id }) => client + '/' + id;
 
 export async function findExecutable(name, env) {
@@ -31,7 +35,9 @@ export async function discoverClients(env, roots) {
   requireThat(homeStat?.uid === process.getuid(), 'Untrusted HOME');
   const clients = [];
   for (const client of clientNames) {
-    const executable = await findExecutable(client, env);
+    const alias = clientExecutableAliases.get(client);
+    const executable = await findExecutable(client, env) ??
+      (alias ? await findExecutable(alias, env) : null);
     clients.push({ client, scope: 'user', root: home, executable });
     for (const item of roots.filter((root) => root.client === client)) {
       requireThat(absolutePath(item.root) && item.root !== home && within(home, item.root),
