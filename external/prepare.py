@@ -298,6 +298,12 @@ def adapt(data, edits, expected, output):
     return data
 
 
+OPENROUTER_READMES = {
+    'openrouter-models/README.md',
+    'openrouter-typescript-sdk/README.md',
+}
+
+
 def adapt_openrouter_readme(data, url, expected, output):
     root = url.rsplit('/', 3)[0].replace('raw.githubusercontent.com/', 'github.com/', 1)
     repository, revision = root.rsplit('/', 1)
@@ -347,7 +353,7 @@ def prepare_external(ids, destination, allow_download=False, **inputs):
         raise PreparationError('External skill preparation requires local files or download consent',
                                'EXTERNAL_DOWNLOAD_REQUIRED')
     edits = load_edits() if any(
-        str(output) == 'obsidian-cli/SKILL.md' and 'resultSha256' in spec
+        str(output) not in OPENROUTER_READMES and 'resultSha256' in spec
         for output, spec, _, _ in jobs
     ) else []
     files = []
@@ -362,7 +368,7 @@ def prepare_external(ids, destination, allow_download=False, **inputs):
         data = checked(data, spec, output)
         result_hash = spec.get('resultSha256')
         if result_hash is not None:
-            if str(output) in {'openrouter-models/README.md', 'openrouter-typescript-sdk/README.md'}:
+            if str(output) in OPENROUTER_READMES:
                 data = adapt_openrouter_readme(data, url, result_hash, output)
             else:
                 data = adapt(data, edits, result_hash, output)
