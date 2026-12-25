@@ -1140,7 +1140,7 @@ test('canonical and compatible representations stay aligned', (t) => {
   if (!isDefault) return t.skip('repository layout is checked only in default mode');
   assert.deepEqual(selectedTree.entries, compatTree.entries);
   for (const { rel, type } of selectedTree.entries) {
-    if (type !== 'file') continue;
+    if (type !== 'file' || rel === 'README.md') continue;
     assert.equal(
       Buffer.compare(
         fs.readFileSync(path.join(selectedTree.real, rel)),
@@ -1150,6 +1150,14 @@ test('canonical and compatible representations stay aligned', (t) => {
       rel,
     );
   }
+
+  const canonicalReadme = read(path.join(selectedTree.real, 'README.md'));
+  const compatibleReadme = read(path.join(compatTree.real, 'README.md'));
+  const navigation = text => text.slice(text.indexOf('## 1. Карточки проблем'), text.indexOf('## Поиск через JSON'));
+  assert.match(canonicalReadme, /^# Architecture Patterns/);
+  assert.match(compatibleReadme, /^# K-Skills/);
+  assert.ok(navigation(canonicalReadme).length > 0);
+  assert.equal(navigation(compatibleReadme), navigation(canonicalReadme));
 
   const compatCopy = copyPublicCorpus(t, repoRoot);
   const copied = runCli({ root: compatCopy, cwd: os.tmpdir() });

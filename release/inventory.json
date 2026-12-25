@@ -1,5 +1,6 @@
 {
   "inputs": {
+    "LICENSE": "1d110ca99bac6e70846425a1b3a3921b4dafe4835684c3520291d753424acffc",
     "external/obsidian-edits.json": "16f02c6e1d7d38a3d2d682c2577d1351d775f55ad1727d4f415c3e732f66ef0f",
     "external/prepare.mjs": "6b0429e517a3aadfc6e54b3d721d56f074e94a533136b3106ac80dc33d2bfef0",
     "external/prepare.py": "48cf3a2d0fe2fc03a7bff299cb898e7baeccb03e176f99e1c321daa24f0d5ff4",
@@ -7,15 +8,15 @@
     "external/sources.json": "bd8a3859fa0a6eddc9d5239bb30788ae43e217037b92f6a46f48e861540265fe",
     "installer/adapters/index.mjs": "6cc99570ae4b6cd92d26613352583e19fac0b82a0f699adfef139ad641949ed9",
     "installer/cli.mjs": "feddd99323fd49029af415269d7547db70cdb59e67a051a8586672ee63896d24",
-    "installer/pins.mjs": "7d991303c2ca05d85b3307ae8d76ea6c37ae97c5a19f74ad10941a7dae37fdcf",
+    "installer/pins.mjs": "6b31936a34ab0f1b107117e1f50f8527a9b4adae3926df0153164a279d4c1739",
     "installer/plan.mjs": "6e1e8f878d7291f592baeb5cfd3a4d32a91a15269f23d2ee73ae508b3123f5a1",
-    "installer/release.mjs": "e30a2ff819964d0bd9ef6f41b0b2f2d5684fa7fca2e8d6f85418fff420337b58",
+    "installer/release.mjs": "b19810bd9aa4f4d8195b323aabd89fe73fea0f55ec802f68947e99da8d5f34de",
     "installer/state.mjs": "878bbccd18eab4b50b1938438d827b42195243607e15790461e75e4838a70931",
     "installer/transaction.mjs": "e99d310198812c23c968e15e77bcb02c49169a50ef515fa55135857150291df1",
     "installer/verify.mjs": "93c61ca5b57081512c5a6018ba47f9abfc7ef1c5bd2e19fbee95997a6e695bff",
-    "release/manifest.json": "b11fd553bd6270ed08aa7d0079eaf3bf035130411cdbdaed53f87d7ab69d62ae",
+    "release/manifest.json": "7bfb50c6b74da36e06507d206462dc6ce8da70e59192c00fbbdb65161bd9fe24",
     "release/manifest.schema.json": "815c2a477cee42fb1f89b87e57ec4fb7ceef140d63fbde04f689cf6729c9aee1",
-    "release/package.json": "0c24498d7862a9a91a7e05030697e5d0eadda1fc0bf5303e07d210316a5b0af3",
+    "release/package.json": "122ce5c55ec7a4749d3ffb8b4610903dac96dcd17ae2fb36f12a7ca6ae4a2d09",
     "validators/check.mjs": "2d6956caefd7a5bac9f1cf901e8259e74b77850d2fea508ce4ad818a7769a671",
     "validators/package-lock.json": "afdba44c7207e30e88536ed0c6384a75238897ead967bf5aa954341b24f4d7e6",
     "validators/package.json": "dead4653eb459af0665f290d76f87970af53ac9efb5a894b6dce785410144116"

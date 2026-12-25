@@ -17,6 +17,7 @@ from release import build as b
 
 
 def copy_inputs(destination):
+    shutil.copyfile(b.ROOT / "LICENSE", destination / "LICENSE")
     for path in ["skills", "release", "external", "validators", "installer"]:
         shutil.copytree(b.ROOT / path, destination / path,
                         ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
@@ -40,15 +41,15 @@ class PackTests(unittest.TestCase):
         cls.payload = b.verify_archive(cls.archive, cls.inventory)
 
     def test_inventory_and_reproducibility(self):
-        self.assertEqual(len(self.inventory), 413)
+        self.assertEqual(len(self.inventory), 418)
         self.assertEqual(self.metadata["sha256"], b.sha(self.archive))
         self.assertEqual(self.metadata["inventorySha256"],
                          b.sha((self.output / "pack-inventory.json").read_bytes()))
-        self.assertEqual(sum(name.startswith("skills/") for name in self.payload), 292)
+        self.assertEqual(sum(name.startswith("skills/") for name in self.payload), 296)
         self.assertEqual(sorted(name for name in self.payload if not name.startswith(("skills/", "node_modules/"))),
                          sorted(b.STATIC_FILES.values()))
         self.assertEqual(self.payload["external/sources.json"][1], (b.ROOT / "external/sources.json").read_bytes())
-        self.assertTrue(json.loads(self.payload["package.json"][1])["private"])
+        self.assertIs(json.loads(self.payload["package.json"][1])["private"], False)
         special = {"skills/babysit-pr/scripts/pr-wait": 0o700, b.CLI: 0o755}
         self.assertTrue(all(mode == special.get(name, 0o600 if name.startswith("skills/") else 0o644)
                             for name, (mode, _) in self.payload.items()))
@@ -242,14 +243,106 @@ class PackTests(unittest.TestCase):
                 b.build(b.ROOT, damaged, out)
             self.assertFalse(out.exists())
 
+    def test_metadata_rejected_after_refreshing_pins(self):
+        def change_version(root, version):
+            package_path = root / "release/package.json"
+            package = json.loads(package_path.read_bytes())
+            package["version"] = version
+            package_path.write_text(json.dumps(package))
+            with_manifest(root, lambda data: set_version(data, version))
+
+        def set_version(data, version):
+            data["release"] = version
+            data["sources"][0]["version"] = version
+            for component in data["components"]:
+                component["version"] = version
+
+        def with_manifest(root, edit):
+            path = root / "release/manifest.json"
+            data = json.loads(path.read_bytes())
+            edit(data)
+            path.write_text(json.dumps(data))
+
+        def change_licenses(root):
+            body = (root / "LICENSE").read_bytes() + b"Different license terms."
+            (root / "LICENSE").write_bytes(body)
+
+            def update(data):
+                for component in data["components"]:
+                    if component["id"] in b.AUTHOR_SKILLS:
+                        (root / component["sourceDir"] / "LICENSE").write_bytes(body)
+                        file = next(item for item in component["files"] if item["path"] == "LICENSE")
+                        file.update(bytes=len(body), sha256=b.sha(body))
+
+            with_manifest(root, update)
+
+        def move_license(root):
+            def update(data):
+                components = b.index(data["components"])
+                source = components["codebase-design"]
+                target = components["backend-arch-brief"]
+                file = next(item for item in source["files"] if item["path"] == "LICENSE")
+                source["files"].remove(file)
+                (root / source["sourceDir"] / "LICENSE").rename(root / target["sourceDir"] / "LICENSE.txt")
+                target["files"].append({**file, "path": "LICENSE.txt"})
+
+            with_manifest(root, update)
+
+        def edit_json(root, name, mutate):
+            path = root / name
+            data = json.loads(path.read_bytes())
+            mutate(data)
+            path.write_text(json.dumps(data))
+
+        cases = [
+            ("valid", lambda root: None, None, None),
+            ("private", lambda root: edit_json(root, "release/package.json", lambda data: data.update(private=0)),
+             "npm package metadata", "Package metadata"),
+            ("license metadata", lambda root: edit_json(root, "release/package.json",
+                                                        lambda data: data.update(license="Apache-2.0")),
+             "npm package metadata", "Package metadata"),
+            ("different stable version", lambda root: change_version(root, "0.1.1"),
+             "release version", "profile or version"),
+            ("prerelease", lambda root: change_version(root, "0.1.0-rc.1"), "release version", "profile or version"),
+            ("source URL", lambda root: with_manifest(root, lambda data:
+                                                       data["sources"][0].update(url="https://example.com")),
+             "bundled source", "bundled source"),
+            ("synchronized license replacement", change_licenses, "root MIT license", "root MIT license"),
+            ("license coverage", move_license, "missing bundled license", "missing license"),
+            ("external descriptor", lambda root: edit_json(root, "external/sources.json", lambda data:
+                data["obsidian-cli"]["files"]["SKILL.md"].update(local="sdk-guide.md")),
+             "source or local", "Unexpected or missing fields"),
+        ]
+        for name, mutate, build_error, runtime_error in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                copy_inputs(root)
+                mutate(root)
+                b.refresh_input_pins(root)
+                if build_error:
+                    with self.assertRaisesRegex(b.Invalid, build_error):
+                        b.checked_inputs(root)
+                else:
+                    b.checked_inputs(root)
+                result = subprocess.run(
+                    ["node", "--input-type=module", "-e",
+                     "import { loadRelease } from './installer/release.mjs'; await loadRelease();"],
+                    cwd=root, capture_output=True, text=True, timeout=15,
+                )
+                if runtime_error:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(runtime_error, result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_package_metadata_mutations(self):
         manifest = json.loads((b.ROOT / "release/manifest.json").read_bytes())
         sources = json.loads((b.ROOT / "external/sources.json").read_bytes())
         validator = json.loads((b.ROOT / "validators/package.json").read_bytes())
         _, package, lock, _ = b.checked_inputs(b.ROOT)
         bundled = b.validate_release(manifest, sources)
-        for extra in [{"private": False}, {"bin": "run.mjs"}, {"scripts": {"prepare": "echo bad"}},
-                      {"version": "1.0.0"}, {"license": "MIT"}]:
+        for extra in [{"private": True}, {"private": 0}, {"bin": "run.mjs"}, {"scripts": {"prepare": "echo bad"}},
+                      {"version": "1.0.0"}, {"license": "Apache-2.0"}, {"repository": {"type": "git", "url": "https://example.com/other.git"}}]:
             with self.subTest(extra=extra), self.assertRaisesRegex(b.Invalid, "npm package metadata"):
                 b.validate_package({**package, **extra}, validator, lock, manifest, bundled)
         for key, value in [("integrity", ""), ("integrity", None), ("version", None),
@@ -305,7 +398,7 @@ class PackTests(unittest.TestCase):
             empty = temp / "empty-cache"
             empty.mkdir()
             for args, code, message in [
-                (["--check"], 0, "OK K-Skills preview"),
+                (["--check"], 0, "OK K-Skills release"),
                 (["--out", out], 2, "--out and --cache must be supplied together"),
                 (["--out", out_link, "--cache", self.cache], 1, "new directory"),
                 (["--out", alias / "checkout/preview", "--cache", self.cache], 1, "outside the checkout"),

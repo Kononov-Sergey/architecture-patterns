@@ -2,7 +2,8 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { packagePins } from './pins.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { expectedPackage, packagePins, releaseContract, releaseLicenses } from './pins.mjs';
 import { digest, parseStrictJson, readOrdinary, requireThat, within } from './state.mjs';
 
 export const fileLimit = 1 << 20;
@@ -199,12 +200,68 @@ export async function verifyPackagePins(root) {
   return checked;
 }
 
+function validateReleasePackage(release, metadata, license) {
+  const { manifest, catalog, sources, components } = release;
+  const { version } = expectedPackage;
+  const { schema, minNode, counts, bundledSource, externalSource, externalIds } = releaseContract;
+  const bundledId = bundledSource.id;
+  requireThat(manifest.schema === schema && manifest.release === version && manifest.minNode === minNode &&
+    Object.values(manifest.profile).every((list) => list.length === 0), 'Unexpected release profile or version');
+  requireThat(isDeepStrictEqual(sources.get(bundledId), {
+    ...bundledSource, version,
+  }), 'Unexpected bundled source metadata');
+
+  fields(catalog, externalIds);
+  requireThat(sources.size === 1 + externalIds.length && digest(license) === releaseLicenses.sha256, 'Unexpected sources or root MIT license');
+  const bundled = [];
+  let externalFiles = 0;
+  for (const component of components.values()) {
+    const { id, files } = component;
+    requireThat(component.version === version && component.sourceDir === 'skills/' + id &&
+      component.kind === 'skill' && component.requires.length === 0 &&
+      component.validator === (id === 'architecture-patterns' ? id : null), 'Unexpected release component: ' + id);
+    if (component.source === bundledId) {
+      requireThat(!externalIds.includes(id) && files.some((file) => releaseLicenses.names.includes(file.path)),
+        'Unexpected bundled component or missing license: ' + id);
+      bundled.push(component);
+      continue;
+    }
+    const spec = catalog[id];
+    requireThat(externalIds.includes(id) && matches(/^[A-Za-z0-9_][A-Za-z0-9._-]*\/[A-Za-z0-9_][A-Za-z0-9._-]*$/, spec?.repository) &&
+      matches(/^[a-f0-9]{40}$/, spec.revision), 'Invalid external descriptor: ' + id);
+    requireThat(isDeepStrictEqual(sources.get(component.source), {
+      ...externalSource, id: 'external-' + id, origin: 'https://github.com/' + spec.repository,
+      revision: spec.revision,
+    }), 'Unexpected external source: ' + id);
+    for (const file of Object.values(spec.files)) {
+      const hasSource = Object.hasOwn(file, 'source');
+      const key = hasSource ? 'source' : 'local';
+      fields(file, [key, 'bytes', 'sha256', ...(Object.hasOwn(file, 'resultSha256') ? ['resultSha256'] : [])]);
+      requireThat(matches(pathPattern, file[key]), 'Invalid external file path: ' + id);
+    }
+    externalFiles += files.length;
+  }
+  const bundledFiles = bundled.flatMap(({ files }) => files);
+  requireThat(bundled.length === counts.bundled && bundledFiles.length === counts.bundledFiles &&
+    bundledFiles.filter((file) => releaseLicenses.names.includes(file.path)).length === counts.licenses &&
+    bundledFiles.filter((file) => file.mode === '0700').length === counts.executables &&
+    components.size === counts.bundled + externalIds.length && externalFiles === counts.externalFiles, 'Unexpected release counts');
+  for (const id of releaseLicenses.skills) {
+    const file = components.get(id)?.files.find(({ path }) => path === 'LICENSE');
+    requireThat(file?.bytes === license.length && file.sha256 === releaseLicenses.sha256,
+      'Unexpected MIT license: ' + id);
+  }
+  const dirs = bundled.map(({ id }) => id).sort().map((id) => 'skills/' + id + '/');
+  requireThat(isDeepStrictEqual(metadata, { ...expectedPackage, files: [...expectedPackage.files, ...dirs] }),
+    'Package metadata mismatch');
+}
+
 export async function loadRelease(root = checkoutRoot) {
   const checked = await verifyPackagePins(root);
   const catalog = parseStrictJson(checked.get('external/sources.json'));
   const release = parseReleaseManifest(checked.get('manifest.json'), catalog);
   const metadata = parseStrictJson(checked.get('package.json'));
-  requireThat(metadata.private === true && metadata.version === release.manifest.release, 'Package metadata mismatch');
+  validateReleasePackage(release, metadata, checked.get('LICENSE'));
   return { ...release, root };
 }
 

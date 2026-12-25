@@ -1,6 +1,6 @@
-# Предварительный локальный архив K-Skills
+# Сборка K-Skills 0.1.0
 
-Частный пакет `k-skills@0.0.0-preview.2` содержит Linux-мастер, манифест v2, 43 встроенных скилла и описания трёх внешних. Для публичного распространения требуется подтверждение прав на весь состав.
+Пакет `k-skills@0.1.0` содержит Linux-мастер, манифест v2, 43 встроенных скилла и описания трёх внешних. Условия MIT для K-Skills указаны в [LICENSE](../LICENSE). Сторонние компоненты сохраняют собственные условия.
 
 ## Запуск
 
@@ -24,7 +24,7 @@ npx --offline --yes --ignore-scripts --package="$archive" -- k-skills verify
 python3 -B release/build.py --check
 work="$(mktemp -d)"
 python3 -B release/build.py --prime-cache "$work/cache"
-python3 -B release/build.py --cache "$work/cache" --out "$work/preview"
+python3 -B release/build.py --cache "$work/cache" --out "$work/release"
 ```
 
 `--prime-cache` разрешает сетевое получение только зависимостей валидатора из закреплённого публичного npm-реестра. Сборка с `--cache` выполняет офлайн `npm ci` и `npm pack` с отключёнными скриптами пакетов. Она использует временное дерево и записывает результат в новый каталог вне checkout после полной проверки. Каталог содержит `.tgz`, `pack-inventory.json` со всеми записями архива и `release-metadata.json` с контрольными суммами. Существующий каталог результата отклоняется.
@@ -34,7 +34,7 @@ python3 -B -m unittest discover -s tests/release -p test_manifest.py
 K_SKILLS_TEST_CACHE="$work/cache" \
   python3 -B -m unittest discover -s tests/release -p test_pack.py
 unpacked="$(mktemp -d)"
-tar -xzf "$work/preview/k-skills-0.0.0-preview.2.tgz" -C "$unpacked"
+tar -xzf "$work/release/k-skills-0.1.0.tgz" -C "$unpacked"
 (cd "$unpacked/package" && node --no-global-search-paths validators/check.mjs)
 ```
 
@@ -48,7 +48,7 @@ K_SKILLS_TEST_CACHE="$work/cache" python3 -B -m unittest discover -s tests/insta
 
 ## Контракт выпуска
 
-В корне пакета лежит `manifest.json`. Переносимый контракт полей описан в `release/manifest.schema.json`. При чтении JSON нужно отдельно отклонять повторные ключи. Для общего контракта дополнительно проверяются ссылки и циклы, совместимость слотов, коллизии путей и минимальная версия Node. Профиль предварительного выпуска пуст.
+В корне пакета лежит `manifest.json`. Переносимый контракт полей описан в `release/manifest.schema.json`. При чтении JSON нужно отдельно отклонять повторные ключи. Для общего контракта дополнительно проверяются ссылки и циклы, совместимость слотов, коллизии путей и минимальная версия Node. Профиль выпуска пуст.
 
 Для встроенных файлов `sourceDir/path` указывает на байты внутри пакета. Для внешних файлов запись манифеста описывает размер и SHA-256 входных байтов. В `external/sources.json` по идентификатору компонента и его выходному пути находятся закреплённые репозиторий и ревизия, путь входа `source` или `local` и, где применимо, отдельный `resultSha256`. Внешние оригиналы хранятся отдельно. SDK guide и правила адаптации входят в архив. Неподтверждённые атрибуты источников представлены `null`.
 

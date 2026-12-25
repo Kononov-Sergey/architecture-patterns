@@ -1,7 +1,7 @@
 {
   "name": "k-skills",
-  "version": "0.0.0-preview.2",
-  "private": true,
+  "version": "0.1.0",
+  "private": false,
   "type": "module",
   "os": [
     "linux"
@@ -10,6 +10,7 @@
     "node": ">=20.19.0"
   },
   "files": [
+    "LICENSE",
     "manifest.json",
     "external/sources.json",
     "validators/check.mjs",
@@ -77,5 +78,10 @@
   ],
   "bin": {
     "k-skills": "installer/cli.mjs"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kononov-Sergey/k-skills.git"
   }
 }
