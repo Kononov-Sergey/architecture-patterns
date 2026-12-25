@@ -398,7 +398,7 @@ class PackTests(unittest.TestCase):
             empty = temp / "empty-cache"
             empty.mkdir()
             for args, code, message in [
-                (["--check"], 0, "OK K-Skills release"),
+                (["--check"], 0, "OK KS Skills release"),
                 (["--out", out], 2, "--out and --cache must be supplied together"),
                 (["--out", out_link, "--cache", self.cache], 1, "new directory"),
                 (["--out", alias / "checkout/preview", "--cache", self.cache], 1, "outside the checkout"),
