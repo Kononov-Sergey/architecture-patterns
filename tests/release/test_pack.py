@@ -244,31 +244,96 @@ class PackTests(unittest.TestCase):
             self.assertFalse(out.exists())
 
     def test_metadata_rejected_after_refreshing_pins(self):
+        def change_version(root, version):
+            package_path = root / "release/package.json"
+            package = json.loads(package_path.read_bytes())
+            package["version"] = version
+            package_path.write_text(json.dumps(package))
+            with_manifest(root, lambda data: set_version(data, version))
+
+        def set_version(data, version):
+            data["release"] = version
+            data["sources"][0]["version"] = version
+            for component in data["components"]:
+                component["version"] = version
+
+        def with_manifest(root, edit):
+            path = root / "release/manifest.json"
+            data = json.loads(path.read_bytes())
+            edit(data)
+            path.write_text(json.dumps(data))
+
+        def change_licenses(root):
+            body = (root / "LICENSE").read_bytes() + b"Different license terms."
+            (root / "LICENSE").write_bytes(body)
+
+            def update(data):
+                for component in data["components"]:
+                    if component["id"] in b.AUTHOR_SKILLS:
+                        (root / component["sourceDir"] / "LICENSE").write_bytes(body)
+                        file = next(item for item in component["files"] if item["path"] == "LICENSE")
+                        file.update(bytes=len(body), sha256=b.sha(body))
+
+            with_manifest(root, update)
+
+        def move_license(root):
+            def update(data):
+                components = b.index(data["components"])
+                source = components["codebase-design"]
+                target = components["backend-arch-brief"]
+                file = next(item for item in source["files"] if item["path"] == "LICENSE")
+                source["files"].remove(file)
+                (root / source["sourceDir"] / "LICENSE").rename(root / target["sourceDir"] / "LICENSE.txt")
+                target["files"].append({**file, "path": "LICENSE.txt"})
+
+            with_manifest(root, update)
+
+        def edit_json(root, name, mutate):
+            path = root / name
+            data = json.loads(path.read_bytes())
+            mutate(data)
+            path.write_text(json.dumps(data))
+
         cases = [
-            ("package.json", lambda data: data.update(private=0), "npm package metadata", "Package metadata"),
-            ("package.json", lambda data: data.update(license="Apache-2.0"), "npm package metadata", "Package metadata"),
-            ("manifest.json", lambda data: data.update(release="0.1.0-rc.1"), "release version", "profile or version"),
-            ("manifest.json", lambda data: data["sources"][0].update(url="https://example.com"),
+            ("valid", lambda root: None, None, None),
+            ("private", lambda root: edit_json(root, "release/package.json", lambda data: data.update(private=0)),
+             "npm package metadata", "Package metadata"),
+            ("license metadata", lambda root: edit_json(root, "release/package.json",
+                                                        lambda data: data.update(license="Apache-2.0")),
+             "npm package metadata", "Package metadata"),
+            ("different stable version", lambda root: change_version(root, "0.1.1"),
+             "release version", "profile or version"),
+            ("prerelease", lambda root: change_version(root, "0.1.0-rc.1"), "release version", "profile or version"),
+            ("source URL", lambda root: with_manifest(root, lambda data:
+                                                       data["sources"][0].update(url="https://example.com")),
              "bundled source", "bundled source"),
+            ("synchronized license replacement", change_licenses, "root MIT license", "root MIT license"),
+            ("license coverage", move_license, "missing bundled license", "missing license"),
+            ("external descriptor", lambda root: edit_json(root, "external/sources.json", lambda data:
+                data["obsidian-cli"]["files"]["SKILL.md"].update(local="sdk-guide.md")),
+             "source or local", "Unexpected or missing fields"),
         ]
         for name, mutate, build_error, runtime_error in cases:
-            with self.subTest(name=name, error=build_error), tempfile.TemporaryDirectory() as tmp:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 copy_inputs(root)
-                path = root / "release" / name
-                data = json.loads(path.read_bytes())
-                mutate(data)
-                path.write_text(json.dumps(data))
+                mutate(root)
                 b.refresh_input_pins(root)
-                with self.assertRaisesRegex(b.Invalid, build_error):
+                if build_error:
+                    with self.assertRaisesRegex(b.Invalid, build_error):
+                        b.checked_inputs(root)
+                else:
                     b.checked_inputs(root)
                 result = subprocess.run(
                     ["node", "--input-type=module", "-e",
                      "import { loadRelease } from './installer/release.mjs'; await loadRelease();"],
                     cwd=root, capture_output=True, text=True, timeout=15,
                 )
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(runtime_error, result.stderr)
+                if runtime_error:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(runtime_error, result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_package_metadata_mutations(self):
         manifest = json.loads((b.ROOT / "release/manifest.json").read_bytes())

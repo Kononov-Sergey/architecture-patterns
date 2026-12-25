@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { expectedPackage, packagePins, releaseLicenses } from './pins.mjs';
+import { expectedPackage, packagePins, releaseContract, releaseLicenses } from './pins.mjs';
 import { digest, parseStrictJson, readOrdinary, requireThat, within } from './state.mjs';
 
 export const fileLimit = 1 << 20;
@@ -203,17 +203,16 @@ export async function verifyPackagePins(root) {
 function validateReleasePackage(release, metadata, license) {
   const { manifest, catalog, sources, components } = release;
   const { version } = expectedPackage;
-  const bundledId = 'k-skills-bundled';
-  const emptySource = { owner: null, license: null, url: null, bytes: null, sha256: null };
-  requireThat(manifest.schema === 2 && manifest.release === version && manifest.minNode === '20.19.0' &&
+  const { schema, minNode, counts, bundledSource, externalSource, externalIds } = releaseContract;
+  const bundledId = bundledSource.id;
+  requireThat(manifest.schema === schema && manifest.release === version && manifest.minNode === minNode &&
     Object.values(manifest.profile).every((list) => list.length === 0), 'Unexpected release profile or version');
   requireThat(isDeepStrictEqual(sources.get(bundledId), {
-    ...emptySource, id: bundledId, version, origin: null, revision: null, distribution: 'repack', update: 'release-package',
+    ...bundledSource, version,
   }), 'Unexpected bundled source metadata');
 
-  const externalIds = ['obsidian-cli', 'openrouter-models', 'openrouter-typescript-sdk'];
   fields(catalog, externalIds);
-  requireThat(sources.size === 4 && digest(license) === releaseLicenses.sha256, 'Unexpected sources or root MIT license');
+  requireThat(sources.size === 1 + externalIds.length && digest(license) === releaseLicenses.sha256, 'Unexpected sources or root MIT license');
   const bundled = [];
   let externalFiles = 0;
   for (const component of components.values()) {
@@ -231,8 +230,8 @@ function validateReleasePackage(release, metadata, license) {
     requireThat(externalIds.includes(id) && matches(/^[A-Za-z0-9_][A-Za-z0-9._-]*\/[A-Za-z0-9_][A-Za-z0-9._-]*$/, spec?.repository) &&
       matches(/^[a-f0-9]{40}$/, spec.revision), 'Invalid external descriptor: ' + id);
     requireThat(isDeepStrictEqual(sources.get(component.source), {
-      ...emptySource, id: 'external-' + id, version: null, origin: 'https://github.com/' + spec.repository,
-      revision: spec.revision, distribution: 'external', update: 'pinned-revision',
+      ...externalSource, id: 'external-' + id, origin: 'https://github.com/' + spec.repository,
+      revision: spec.revision,
     }), 'Unexpected external source: ' + id);
     for (const file of Object.values(spec.files)) {
       const hasSource = Object.hasOwn(file, 'source');
@@ -243,10 +242,10 @@ function validateReleasePackage(release, metadata, license) {
     externalFiles += files.length;
   }
   const bundledFiles = bundled.flatMap(({ files }) => files);
-  requireThat(bundled.length === 43 && bundledFiles.length === 296 &&
-    bundledFiles.filter((file) => releaseLicenses.names.includes(file.path)).length === 45 &&
-    bundledFiles.filter((file) => file.mode === '0700').length === 1 &&
-    components.size === 46 && externalFiles === 16, 'Unexpected release counts');
+  requireThat(bundled.length === counts.bundled && bundledFiles.length === counts.bundledFiles &&
+    bundledFiles.filter((file) => releaseLicenses.names.includes(file.path)).length === counts.licenses &&
+    bundledFiles.filter((file) => file.mode === '0700').length === counts.executables &&
+    components.size === counts.bundled + externalIds.length && externalFiles === counts.externalFiles, 'Unexpected release counts');
   for (const id of releaseLicenses.skills) {
     const file = components.get(id)?.files.find(({ path }) => path === 'LICENSE');
     requireThat(file?.bytes === license.length && file.sha256 === releaseLicenses.sha256,

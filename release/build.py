@@ -36,6 +36,13 @@ RELEASE_VERSION = "0.1.0"
 MIT_SHA256 = "1d110ca99bac6e70846425a1b3a3921b4dafe4835684c3520291d753424acffc"
 AUTHOR_SKILLS = ("architecture-patterns", "backend-arch-brief", "full-prepare", "preferred-models")
 LICENSE_NAMES = {"LICENSE", "LICENSE.txt", "LICENSE.MIT", "LICENSE.vitest"}
+RELEASE_SCHEMA = 2
+RELEASE_MIN_NODE = ".".join(map(str, MIN_NODE))
+RELEASE_COUNTS = {"bundled": 43, "bundledFiles": 296, "licenses": 45, "executables": 1, "externalFiles": 16}
+SOURCE_DEFAULTS = dict.fromkeys(("owner", "license", "url", "bytes", "sha256"))
+BUNDLED_SOURCE = {**SOURCE_DEFAULTS, "id": "k-skills-bundled", "origin": None, "revision": None,
+                  "distribution": "repack", "update": "release-package"}
+EXTERNAL_SOURCE = {**SOURCE_DEFAULTS, "distribution": "external", "update": "pinned-revision", "version": None}
 STATIC_FILES = {
     "LICENSE": "LICENSE",
     "release/package.json": "package.json",
@@ -279,9 +286,7 @@ def validate_external(catalog, components, sources):
         component = components[ident]
         source = sources[component["source"]]
         expected_source = {
-            "id": f"external-{ident}", "revision": revision, "origin": f"https://github.com/{repo}",
-            "distribution": "external", "update": "pinned-revision", "owner": None, "license": None,
-            "url": None, "version": None, "bytes": None, "sha256": None,
+            **EXTERNAL_SOURCE, "id": f"external-{ident}", "revision": revision, "origin": f"https://github.com/{repo}",
         }
         require(source == expected_source, f"external source mismatch: {ident}")
         require(projected == {f["path"]: (f["bytes"], f["sha256"]) for f in component["files"]},
@@ -289,19 +294,16 @@ def validate_external(catalog, components, sources):
 
 
 def validate_release(manifest, catalog):
-    require(manifest["schema"] == 2 and manifest["release"] == RELEASE_VERSION,
+    require(manifest["schema"] == RELEASE_SCHEMA and manifest["release"] == RELEASE_VERSION,
             "unexpected release version or manifest schema")
     sources = index(manifest["sources"])
     components = index(manifest["components"])
-    bundled_id = "k-skills-bundled"
+    bundled_id = BUNDLED_SOURCE["id"]
     require(set(sources) == {bundled_id, *(f"external-{ident}" for ident in EXTERNAL_IDS)},
             "unexpected release source set")
-    require(sources[bundled_id] == {
-        "id": bundled_id, "distribution": "repack", "update": "release-package",
-        "version": manifest["release"], "owner": None, "license": None, "origin": None,
-        "url": None, "revision": None, "bytes": None, "sha256": None,
-    }, "unexpected bundled source metadata")
-    require(manifest["minNode"] == "20.19.0" and not any(manifest["profile"].values()),
+    require(sources[bundled_id] == {**BUNDLED_SOURCE, "version": RELEASE_VERSION},
+            "unexpected bundled source metadata")
+    require(manifest["minNode"] == RELEASE_MIN_NODE and not any(manifest["profile"].values()),
             "unexpected release profile or minimum Node")
     for ident, entry in components.items():
         require(entry["sourceDir"] == f"skills/{ident}" and entry["kind"] == "skill"
@@ -311,14 +313,14 @@ def validate_release(manifest, catalog):
     bundled = {ident: item for ident, item in components.items() if item["source"] == bundled_id}
     external = {ident: item for ident, item in components.items() if ident not in bundled}
     files = [f for component in bundled.values() for f in component["files"]]
-    require(len(bundled) == 43 and len(files) == 296
-            and sum(f["path"] in LICENSE_NAMES for f in files) == 45,
+    require(len(bundled) == RELEASE_COUNTS["bundled"] and len(files) == RELEASE_COUNTS["bundledFiles"]
+            and sum(f["path"] in LICENSE_NAMES for f in files) == RELEASE_COUNTS["licenses"],
             "unexpected bundled release counts")
     require(all(any(f["path"] in LICENSE_NAMES for f in component["files"])
                 for component in bundled.values()), "missing bundled license")
-    require(sum(entry["mode"] == "0700" for entry in files) == 1, "expected exactly one executable skill file")
+    require(sum(entry["mode"] == "0700" for entry in files) == RELEASE_COUNTS["executables"], "expected exactly one executable skill file")
     validate_external(catalog, external, sources)
-    require(sum(len(item["files"]) for item in external.values()) == 16, "unexpected external count")
+    require(sum(len(item["files"]) for item in external.values()) == RELEASE_COUNTS["externalFiles"], "unexpected external count")
     return bundled
 
 
@@ -411,6 +413,11 @@ def runtime_pins(data):
     exports = {
         "packagePins": pins,
         "expectedPackage": expected_package(()),
+        "releaseContract": {
+            "schema": RELEASE_SCHEMA, "minNode": RELEASE_MIN_NODE, "counts": RELEASE_COUNTS,
+            "bundledSource": BUNDLED_SOURCE, "externalSource": EXTERNAL_SOURCE,
+            "externalIds": sorted(EXTERNAL_IDS),
+        },
         "releaseLicenses": {"sha256": MIT_SHA256, "skills": AUTHOR_SKILLS, "names": sorted(LICENSE_NAMES)},
     }
     return b"".join(f"export const {name} = Object.freeze(".encode()

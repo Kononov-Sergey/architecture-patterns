@@ -29,4 +29,4 @@ Telegram Bot Builder — [VibeShip](https://github.com/vibeforge1111/vibeship-sp
 
 Из корня репозитория запустите `python3 tests/check_skills.py` для локальной сверки 43 каталогов и трёх внешних источников. Команда `python3 tests/check_skills.py --download` дополнительно загрузит внешние файлы во временный каталог, проверит их состав и защиту от перезаписи. Обе проверки обходятся без запуска скиллов.
 
-На закреплённых ревизиях `obsidian-cli`, `openrouter-models` и `openrouter-typescript-sdk` нет стандартной лицензии. В манифесте у них `license: null`. Оригиналы скачиваются отдельно с согласия пользователя и не входят в npm-архив.
+На закреплённых ревизиях `obsidian-cli`, `openrouter-models` и `openrouter-typescript-sdk` нет стандартной лицензии. В манифесте у них `license: null`. Оригиналы скачиваются отдельно с согласия пользователя и не входят в npm-архив. Для локальных оригиналов используйте `--local-external <каталог>`.

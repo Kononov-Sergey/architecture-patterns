@@ -181,6 +181,45 @@ test('trusted schema 1 mode updates and rolls back while the same mode in schema
   assert.deepEqual((await verifyEntries(context, (await readReceipt(context)).entries)).problems, []);
 });
 
+test('updates and rolls back a legacy Architecture Patterns receipt without LICENSE', async (t) => {
+  for (const manifestSchema of [1, 2]) {
+    await t.test('manifest schema ' + manifestSchema, async (subtest) => {
+      const { context, home } = await fixture(subtest);
+      const id = 'architecture-patterns';
+      const selection = [{ client: 'codex', scope: 'user', id }];
+      const prepared = await prepareSelection(context.release, [id]);
+      const plan = (action, receipt) => buildPlan({ ...context, action, receipt, prepared, selection });
+      const license = join(home, '.agents/skills', id, 'LICENSE');
+      const body = prepared.get(id + '/LICENSE');
+      await applyPlan(context, await plan('install', null), prepared, () => {});
+      const old = await readReceipt(context);
+      const entry = old.entries[0];
+      entry.manifestSchema = manifestSchema;
+      entry.release = entry.version = '0.0.0-preview.1';
+      entry.files = entry.files.filter(({ path }) => path !== 'LICENSE');
+      await writeFile(statePaths(home).receipt, encode(old));
+      await writeFile(license, body);
+      await assert.rejects(plan('update', await readReceipt(context)), /Foreign file or local edit/);
+      assert.deepEqual(await readFile(license), body);
+      await unlink(license);
+      const update = await plan('update', await readReceipt(context));
+      assert.equal(update.operations.length, 1);
+      await applyPlan(context, update, prepared, () => {});
+      assert.deepEqual(await readFile(license), body);
+      assert.equal((await stat(license)).mode & 0o7777, 0o600);
+      const current = await readReceipt(context);
+      await writeFile(license, 'local edit');
+      await assert.rejects(planRollback(context, current), /Local change prevents rollback/);
+      assert.equal(await readFile(license, 'utf8'), 'local edit');
+      await writeFile(license, body);
+      const rollback = await planRollback(context, current);
+      await applyPlan(context, rollback, rollback.prepared, () => {});
+      await assert.rejects(stat(license), { code: 'ENOENT' });
+      assert.deepEqual((await readReceipt(context)).entries, old.entries);
+    });
+  }
+});
+
 test('SIGKILL after the first service or target directory leaves a recoverable journal', async (t) => {
   for (const phase of ['service-dir', 'target-dir']) {
     await t.test(phase, async (subtest) => {
