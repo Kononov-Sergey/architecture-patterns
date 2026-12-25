@@ -204,26 +204,56 @@ export async function checkLocal(path, mountinfo) {
   return options;
 }
 
+// Expand within one client and scope. A version change can also require
+// upgrading a previously installed consumer of that exact version.
+export function expandSelection(selection, before, release) {
+  const selected = new Map();
+  function add({ client, scope, id }) {
+    const key = pairKey({ client, id });
+    const existing = selected.get(key);
+    requireThat(!existing || existing.scope === scope, 'Выберите одну область для ' + key);
+    if (existing) return;
+    const component = release.components.get(id);
+    requireThat(component, 'Component unavailable for action: ' + key);
+    selected.set(key, { client, scope, id });
+    for (const dep of component.requires) add({ client, scope, id: dep.id });
+    for (const entry of before) {
+      if (entry.client === client && entry.requires.some((dep) => dep.id === id && dep.version !== component.version)) {
+        add(entry);
+      }
+    }
+  }
+  for (const item of selection) add(item);
+  return [...selected.values()];
+}
+
 export async function buildPlan({ action, release, selection, clients, receipt, prepared, home, env, mountinfo }) {
   const before = receipt?.entries ?? [];
   await validateEntries(before, clients, release);
   const entries = new Map(before.map((entry) => [pairKey(entry), entry]));
   const operations = [];
   const needed = new Set();
+  const requested = new Set(selection.map(pairKey));
+  requireThat(requested.size === selection.length, 'Выберите одну область для каждого скилла клиента');
+  const expanded = action === 'install' || action === 'update' ? expandSelection(selection, before, release) : selection;
+  const included = expanded.map(pairKey).filter((key) => !requested.has(key));
   const downgrades = [];
-  const selected = new Set();
-  for (const item of selection) {
+  for (const item of expanded) {
     const key = pairKey(item);
-    requireThat(!selected.has(key), 'Duplicate selection: ' + key);
-    selected.add(key);
     const prior = entries.get(key);
     const client = clients.find((c) => c.client === item.client && c.scope === item.scope);
     requireThat(client && (!prior || (client.root === prior.root && client.scope === prior.scope)), 'Client root changed: ' + key);
     const component = release.components.get(item.id);
-    requireThat(component && (action === 'install' || prior), 'Component unavailable for action: ' + key);
+    requireThat(component && (action === 'install' || (action === 'update' && receipt) || prior), 'Component unavailable for action: ' + key);
     const adapter = await resolveComponent(release, client, component);
-    requireThat(adapter.available && adapter.targets.every((target) => target.relativePath && !target.issues.length),
-      'Client or destination blocked: ' + key);
+    const blocked = adapter.targets.find((target) => !target.relativePath || target.issues.length);
+    requireThat(adapter.available, 'Клиент недоступен: ' + key);
+    if (blocked) {
+      const issue = blocked.issues[0];
+      const hint = issue?.code === 'symlink' ? 'Символическая ссылка. Существующая установка сохранена' :
+        'Путь недоступен для записи';
+      requireThat(false, hint + ': ' + (issue?.path ?? key));
+    }
     const oldFiles = new Map((prior?.files ?? []).map((file) => [file.relativePath, file]));
     const nextFiles = [];
     const distribution = release.sources.get(component.source).distribution;
@@ -306,5 +336,5 @@ export async function buildPlan({ action, release, selection, clients, receipt, 
   if (after.every((entry) => entry.files.every((file) => file.bytes !== null))) {
     await validateEntries(after, clients, release);
   }
-  return { action, version: release.manifest.release, before: receipt, after, operations, needed: [...needed], downgrades };
+  return { action, version: release.manifest.release, before: receipt, after, operations, included, needed: [...needed], downgrades };
 }

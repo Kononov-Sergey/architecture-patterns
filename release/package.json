@@ -20,6 +20,7 @@
     "external/sdk-guide.md",
     "installer/adapters/index.mjs",
     "installer/cli.mjs",
+    "installer/menu.mjs",
     "installer/release.mjs",
     "installer/state.mjs",
     "installer/plan.mjs",

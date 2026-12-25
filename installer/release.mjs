@@ -218,7 +218,8 @@ function validateReleasePackage(release, metadata, license) {
   for (const component of components.values()) {
     const { id, files } = component;
     requireThat(component.version === version && component.sourceDir === 'skills/' + id &&
-      component.kind === 'skill' && component.requires.length === 0 &&
+      component.kind === 'skill' &&
+      isDeepStrictEqual(component.requires, (releaseContract.requires[id] ?? []).map((id) => ({ id, version }))) &&
       component.validator === (id === 'architecture-patterns' ? id : null), 'Unexpected release component: ' + id);
     if (component.source === bundledId) {
       requireThat(!externalIds.includes(id) && files.some((file) => releaseLicenses.names.includes(file.path)),

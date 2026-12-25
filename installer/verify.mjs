@@ -85,7 +85,7 @@ export async function verifyEntries(context, entries, affected) {
     if (affected && !affected.has(pairKey(entry))) continue;
     const client = clients.find((c) => c.client === entry.client && c.scope === entry.scope && c.root === entry.root);
     const adapter = await resolveComponent(release, client, entry);
-    notices.push(entry.client + ' ' + entry.id + '@' + entry.version + ': ' +
+    if (!affected || !adapter.available) notices.push(entry.client + ' ' + entry.id + '@' + entry.version + ': ' +
       (adapter.available ? 'доступен, загрузка в сессии не проверена' : 'клиент недоступен'));
     const files = new Set(entry.files.map((file) => file.path));
     const skill = entry.files.find((file) => file.path === 'SKILL.md');

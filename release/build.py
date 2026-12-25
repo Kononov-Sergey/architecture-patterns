@@ -39,6 +39,14 @@ LICENSE_NAMES = {"LICENSE", "LICENSE.txt", "LICENSE.MIT", "LICENSE.vitest"}
 RELEASE_SCHEMA = 2
 RELEASE_MIN_NODE = ".".join(map(str, MIN_NODE))
 RELEASE_COUNTS = {"bundled": 43, "bundledFiles": 296, "licenses": 45, "executables": 1, "externalFiles": 16}
+RELEASE_REQUIRES = {
+    "code-review-and-quality": ["preferred-models", "sol-loop"],
+    "full-prepare": ["preferred-models", "ponytail", "interview-me"],
+    "full-send": ["preferred-models", "ponytail", "sol-loop", "file-pr", "babysit-pr"],
+    "full-stop": ["full-send"],
+    "sol-loop": ["preferred-models", "ponytail-review"],
+    "using-agent-skills": ["preferred-models", "full-prepare", "full-send"],
+}
 SOURCE_DEFAULTS = dict.fromkeys(("owner", "license", "url", "bytes", "sha256"))
 BUNDLED_SOURCE = {**SOURCE_DEFAULTS, "id": "k-skills-bundled", "origin": None, "revision": None,
                   "distribution": "repack", "update": "release-package"}
@@ -59,7 +67,7 @@ RUNTIME_FILES = {
 STATIC_FILES.update(RUNTIME_FILES)
 RUNTIME_PINS = set(STATIC_FILES)
 STATIC_FILES.update({f"installer/{name}.mjs": f"installer/{name}.mjs" for name in
-                     ("cli", "release", "state", "plan", "transaction", "verify")})
+                     ("cli", "menu", "release", "state", "plan", "transaction", "verify")})
 STATIC_FILES["installer/pins.mjs"] = "installer/pins.mjs"
 CLI = "installer/cli.mjs"
 PINNED = {*STATIC_FILES, "release/manifest.schema.json", "validators/package.json",
@@ -307,7 +315,9 @@ def validate_release(manifest, catalog):
             "unexpected release profile or minimum Node")
     for ident, entry in components.items():
         require(entry["sourceDir"] == f"skills/{ident}" and entry["kind"] == "skill"
-                and entry["version"] == manifest["release"] and not entry["requires"]
+                and entry["version"] == manifest["release"]
+                and entry["requires"] == [{"id": dep, "version": RELEASE_VERSION}
+                                          for dep in RELEASE_REQUIRES.get(ident, [])]
                 and entry["validator"] == ("architecture-patterns" if ident == "architecture-patterns" else None),
                 f"unexpected release component: {ident}")
     bundled = {ident: item for ident, item in components.items() if item["source"] == bundled_id}
@@ -416,7 +426,7 @@ def runtime_pins(data):
         "releaseContract": {
             "schema": RELEASE_SCHEMA, "minNode": RELEASE_MIN_NODE, "counts": RELEASE_COUNTS,
             "bundledSource": BUNDLED_SOURCE, "externalSource": EXTERNAL_SOURCE,
-            "externalIds": sorted(EXTERNAL_IDS),
+            "externalIds": sorted(EXTERNAL_IDS), "requires": RELEASE_REQUIRES,
         },
         "releaseLicenses": {"sha256": MIT_SHA256, "skills": AUTHOR_SKILLS, "names": sorted(LICENSE_NAMES)},
     }

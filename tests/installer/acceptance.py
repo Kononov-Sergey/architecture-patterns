@@ -51,7 +51,8 @@ def deny_ip_sockets():
 
 
 class Terminal:
-    def __init__(self, command, env, cwd):
+    def __init__(self, command, env, cwd, timeout=15):
+        self.timeout = timeout
         self.master, slave = pty.openpty()
         self.process = subprocess.Popen(command, env=env, cwd=cwd, stdin=slave, stdout=slave, stderr=slave,
                                         preexec_fn=deny_ip_sockets)
@@ -79,7 +80,7 @@ class Terminal:
             return b""
 
     def expect(self, pattern):
-        end = time.monotonic() + 15
+        end = time.monotonic() + self.timeout
         expression = re.compile(pattern.encode())
         while not (match := expression.search(self.buffer)):
             block = self.read(end)
@@ -93,7 +94,7 @@ class Terminal:
         os.write(self.master, (line + "\n").encode())
 
     def finish(self):
-        end = time.monotonic() + 15
+        end = time.monotonic() + self.timeout
         while block := self.read(end):
             self.buffer += block
         return self.process.wait(timeout=5), self.buffer.decode(errors="replace")
@@ -132,6 +133,8 @@ class Archives(unittest.TestCase):
         next(item for item in manifest["sources"] if item["id"] == "k-skills-bundled")["version"] = "0.1.1"
         for item in manifest["components"]:
             item["version"] = "0.1.1"
+            for dep in item["requires"]:
+                dep["version"] = "0.1.1"
         component = next(entry for entry in manifest["components"] if entry["id"] == "obsidian-cli")
         for file in component["files"]:
             body = (obsidian / file["path"]).read_bytes()
@@ -139,6 +142,22 @@ class Archives(unittest.TestCase):
             file.update(bytes=len(body), sha256=build.sha(body))
             source_file.update(bytes=file["bytes"], sha256=file["sha256"])
         catalog["obsidian-cli"]["files"]["SKILL.md"]["resultSha256"] = build.sha(output_bytes)
+        # Stand-in originals for the two other external skills. No downloads in the PTY.
+        for item in manifest["components"]:
+            ident = item["id"]
+            if ident not in ("openrouter-models", "openrouter-typescript-sdk"):
+                continue
+            for file in item["files"]:
+                spec = catalog[ident]["files"][file["path"]]
+                if "local" in spec:
+                    continue
+                path = cls.originals / ident / file["path"]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                body = f"---\nname: {ident}\ndescription: Test skill\n---\n".encode()
+                path.write_bytes(body)
+                for record in (file, spec):
+                    record.update(bytes=len(body), sha256=build.sha(body))
+                spec.pop("resultSha256", None)
         start = input_bytes.index(b"Original")
         (source / "external/obsidian-edits.json").write_text(json.dumps([[start, start + 8, "Adapted description"]]))
         catalog_path.write_text(json.dumps(catalog))
@@ -210,9 +229,19 @@ class Archives(unittest.TestCase):
             with Terminal(command(archive, *arguments), env, cwd) as terminal:
                 terminal.expect(r"KS Skills \d+\.\d+\.\d+")
                 terminal.expect("Действие:")
-                terminal.send(str(action))
+                if action in (3, 5, 7):
+                    terminal.send("4")
+                    terminal.expect("Действие:")
+                    terminal.send({3: "1", 5: "2", 7: "3"}[action])
+                else:
+                    terminal.send("2")
                 if patterns:
-                    indices = [terminal.expect(r"(\d+)\. " + pattern).group(1).decode() for pattern in patterns]
+                    client, scope, _ = patterns[0].split(" / ")
+                    target = terminal.expect(r"(\d+)\. " + client.capitalize() + " / " + scope)
+                    terminal.expect("Номера через пробел")
+                    terminal.send(target.group(1).decode())
+                    indices = [terminal.expect(r"(\d+)\. " + pattern.split(" / ")[-1]).group(1).decode()
+                               for pattern in patterns]
                     terminal.expect("Номера через пробел")
                     terminal.send(" ".join(indices))
                 if downgrade:
@@ -220,6 +249,10 @@ class Archives(unittest.TestCase):
                     terminal.send("y")
                 if not noop:
                     terminal.expect(r"Применить этот план\? \[y/N\]")
+                    if not consent:
+                        terminal.send("d")
+                        terminal.expect("создать .*SKILL.md")
+                        terminal.expect(r"Применить этот план\? \[y/N\]")
                     if after_confirmation:
                         after_confirmation()
                         terminal.send("y")
@@ -279,6 +312,22 @@ class Archives(unittest.TestCase):
         shutil.rmtree(env["NPM_CONFIG_CACHE"])
         self.assertEqual(run(v3, "verify").returncode, 0)
         self.assertEqual(control.read_text(), "outside all destinations")
+        # Select a consumer alone, then update only a dependency in the next release.
+        def check_workflow(version):
+            entries = {e["id"]: e for e in json.loads(receipt.read_bytes())["entries"]
+                       if e["client"] == "antigravity"}
+            for ident in ("using-agent-skills", "full-prepare", "full-send", "preferred-models", "sol-loop"):
+                self.assertEqual(entries[ident]["version"], version)
+                self.assertTrue(all(dep["version"] == version for dep in entries[ident]["requires"]))
+            self.assertEqual(run(v3, "verify").returncode, 0)
+
+        wizard(v2, 1, ("antigravity / user / using-agent-skills",))
+        check_workflow("0.1.0")
+        wizard(v3, 2, ("antigravity / user / preferred-models",))
+        check_workflow("0.1.1")
+        wizard(v3, 7)
+        check_workflow("0.1.0")
+
         workspace = home / "workspace"
         workspace.mkdir()
 
@@ -330,13 +379,13 @@ await withLocks(home, [root], 'exclusive', async () => {
         self.assertTrue(workspace_script.exists())
         with Terminal(command(v3), env, cwd) as terminal:
             terminal.expect("Действие:")
-            terminal.send("6")
+            terminal.send("")
             status, details = terminal.finish()
         self.assertEqual(status, 3, details)
         self.assertTrue(active.exists())
         with Terminal(command(v3, *options), env, cwd) as terminal:
             terminal.expect("Действие:")
-            terminal.send("6")
+            terminal.send("")
             terminal.expect(r"Вернуть прежнее состояние\? \[y/N\]")
             terminal.send("y")
             status, details = terminal.finish()
@@ -363,6 +412,63 @@ await withLocks(home, [root], 'exclusive', async () => {
             entry["root"] = str(Path(entry["root"]).relative_to(home))
         return entries, [(p.relative_to(home), build.sha(p.read_bytes()), stat.S_IMODE(p.stat().st_mode))
                 for p in sorted([*(home / ".agents").rglob("*"), *workspace.rglob("*")]) if p.is_file()]
+
+    def test_default_collection_and_single_rollback(self):
+        home = self.work / "all-home"
+        home.mkdir()
+        bin_dir = self.work / "all-bin"
+        bin_dir.mkdir()
+        for client in ("codex", "cursor-agent", "agy", "gh", "t3"):
+            exe = bin_dir / client
+            exe.write_text("#!/bin/sh\ntouch " + str(home / "unexpected-launch") + "\n")
+            exe.chmod(0o700)
+        env = build.isolated_env(home, self.work / "all-cache")
+        env["PATH"] = str(bin_dir) + ":" + env["PATH"]
+        env["npm_config_update_notifier"] = "false"
+        command = ["npx", "--offline", "--yes", "--ignore-scripts", f"--package={self.archives[1]}", "--", "k-skills"]
+        local = [*command, "--local-external", str(self.originals)]
+        receipt = home / ".k-skills/state/receipt.json"
+        with Terminal(command, env, self.work) as terminal:
+            terminal.expect("Установить полный набор · 46")
+            terminal.expect("Действие:")
+            terminal.send("")
+            terminal.expect("Разрешить загрузку внешних материалов")
+            terminal.send("")
+            self.assertEqual(terminal.finish()[0], 3)
+        self.assertEqual(list(home.iterdir()), [])
+        with Terminal(local, env, self.work, timeout=90) as terminal:
+            terminal.expect("✓ T3 Code")
+            terminal.expect("✓ GitHub CLI")
+            terminal.expect("Действие:")
+            terminal.send("")
+            for client in ("Codex", "Cursor", "Antigravity"):
+                terminal.expect(client + " / user · 46")
+            terminal.expect("Применить этот план")
+            terminal.send("y")
+            code, output = terminal.finish()
+            self.assertEqual(code, 0, output)
+        record = receipt.read_bytes()
+        self.assertEqual(len(json.loads(record)["entries"]), 3 * 46)
+        with Terminal(local, env, self.work, timeout=90) as terminal:
+            terminal.expect("Обновить всё")
+            terminal.expect("Действие:")
+            terminal.send("")
+            terminal.expect("Изменений нет")
+            self.assertEqual(terminal.finish()[0], 0)
+        self.assertEqual(receipt.read_bytes(), record)
+        with Terminal(local, env, self.work, timeout=90) as terminal:
+            terminal.expect("Действие:")
+            terminal.send("4")
+            terminal.expect("Откатить последнюю операцию")
+            terminal.expect("Действие:")
+            terminal.send("3")
+            terminal.expect("Применить этот план")
+            terminal.send("y")
+            code, output = terminal.finish()
+            self.assertEqual(code, 0, output)
+        self.assertEqual(json.loads(receipt.read_bytes())["entries"], [])
+        for folder in (".agents", ".cursor", ".gemini", "unexpected-launch"):
+            self.assertFalse((home / folder).exists())
 
     def test_two_clean_homes_and_archives(self):
         self.seen_transactions = set()
