@@ -2,17 +2,12 @@
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { checkLocal, clientNames, discoverClients, buildPlan, pairKey } from './plan.mjs';
+import { checkLocal, discoverClients, buildPlan, pairKey } from './plan.mjs';
 import { loadRelease, prepareSelection } from './release.mjs';
 import { Conflict, digest, encode, requireThat, rootIdentities, withLocks } from './state.mjs';
 import { applyPlan, hasJournal, planRollback, readReceipt, readRecovery, recover } from './transaction.mjs';
 import { verifyEntries, verifyInstallation } from './verify.mjs';
-
-const actions = [
-  ['install', 'Установить'], ['update', 'Обновить выборочно'], ['reinstall', 'Переустановить'],
-  ['verify', 'Проверить'], ['restore', 'Восстановить пропавшее'], ['recover', 'Завершить прерванную операцию'],
-  ['rollback', 'Откатить'],
-];
+import { choose, displayPlan, mainMenu, showTools } from './menu.mjs';
 
 function parseArgs(argv) {
   const roots = [];
@@ -48,64 +43,25 @@ function outputReport(report, io) {
   return report.problems.length ? 1 : 0;
 }
 
-async function diagnose(context, io) {
+async function diagnose(context, io, toolsShown = false) {
+  if (!toolsShown) await showTools(context, (value) => io.stdout.write(value + '\n'));
   return withLocks(context.home, context.lockRoots, 'shared',
     async () => outputReport(await verifyInstallation(context), io));
 }
 
-async function select(action, receipt, context, ask, write) {
-  const { release, clients } = context;
-  const prior = new Map((receipt?.entries ?? []).map((entry) => [pairKey(entry), entry]));
-  const choices = [];
-  if (action === 'install') {
-    for (const client of clients.filter(({ executable }) => executable)) {
-      for (const component of release.components.values()) {
-        const installed = prior.get(pairKey({ ...client, id: component.id }));
-        if (installed && installed.scope !== client.scope) continue;
-        choices.push({ client: client.client, scope: client.scope, id: component.id, installed: Boolean(installed) });
-      }
-    }
-  } else {
-    for (const entry of prior.values()) choices.push({ client: entry.client, scope: entry.scope, id: entry.id, installed: true });
-  }
-  requireThat(choices.length, 'Нет доступных компонентов для действия');
-  const defaults = [];
-  for (const [index, choice] of choices.entries()) {
-    write(`${index + 1}. ${choice.client} / ${choice.scope} / ${choice.id}${choice.installed ? ' (установлен)' : ' (новый)'}`);
-    if (choice.installed) defaults.push(index + 1);
-  }
-  const answer = await ask('Номера через пробел' + (defaults.length ? ' [' + defaults.join(' ') + ']' : '') + ': ');
-  requireThat(answer !== null && (answer || defaults.length), 'Выбор отменён');
-  const indices = answer ? answer.split(/[ ,]+/).map(Number) : defaults;
-  requireThat(indices.every((i) => Number.isSafeInteger(i) && i > 0 && i <= choices.length) &&
-    new Set(indices).size === indices.length, 'Некорректный выбор');
-  return indices.map((i) => choices[i - 1]);
-}
-
 function changedPairs(plan) {
-  const prior = new Map((plan.before?.entries ?? []).map((entry) => [pairKey(entry), digest(encode(entry))]));
-  return new Set([...plan.operations.map((op) => op.key), ...plan.after.filter((entry) =>
-    prior.get(pairKey(entry)) !== digest(encode(entry))).map(pairKey)]);
+  const prior = new Map((plan.before?.entries ?? []).map((entry) => [pairKey(entry), entry]));
+  const changed = new Set(plan.operations.map((op) => op.key));
+  for (const entry of plan.after) {
+    const key = pairKey(entry);
+    if (JSON.stringify(prior.get(key)) !== JSON.stringify(entry)) changed.add(key);
+    prior.delete(key);
+  }
+  return new Set([...changed, ...prior.keys()]);
 }
 
 function emptyPlan(plan) {
   return changedPairs(plan).size === 0;
-}
-
-function displayPlan(plan, write) {
-  write(`Действие ${plan.action}${plan.version ? ', выпуск ' + plan.version : ''}`);
-  const previous = new Map((plan.before?.entries ?? []).map((entry) => [pairKey(entry), entry.version]));
-  const selected = changedPairs(plan);
-  for (const entry of plan.after) {
-    if (!selected.has(pairKey(entry))) continue;
-    write(`${pairKey(entry)}: ${previous.get(pairKey(entry)) ?? 'нет'} → ${entry.version}; зависимости: ` +
-      (entry.requires.map((dep) => dep.id + '@' + dep.version).join(', ') || 'нет'));
-  }
-  for (const op of plan.operations) {
-    const operation = !op.before ? 'создать' : !op.after ? 'удалить' : 'заменить';
-    write(`${operation} ${op.path} (${op.before?.mode ?? 'нет'} → ${op.after?.mode ?? 'нет'})`);
-  }
-  write('Снимок сохранит предыдущие управляемые байты и режимы. Доступен откат последней операции.');
 }
 
 function planHash(plan) {
@@ -125,15 +81,13 @@ async function wizard(context, options, io) {
   };
   const confirm = async (text) => requireThat((await ask(text + ' [y/N] '))?.toLowerCase() === 'y', 'Отменено');
   try {
-    write('KS Skills ' + context.release.manifest.release);
-    write('Клиенты: ' + clientNames.map((name) => name +
-      (context.clients.some((c) => c.client === name && c.executable) ? ' ✓' : ' — недоступен')).join(', '));
-    if (await hasJournal(context.home)) write('Обнаружена прерванная операция.');
-    actions.forEach(([, label], i) => write(`${i + 1}. ${label}`));
-    const answer = await ask('Действие: ');
-    const action = actions[Number(answer) - 1]?.[0];
-    requireThat(action, 'Выбор отменён');
-    if (action === 'verify') return diagnose(context, io);
+    const interrupted = await hasJournal(context.home);
+    const receipt = interrupted ? null : await readReceipt(context);
+    const choice = await mainMenu(context, options, receipt, interrupted, ask, write);
+    if (choice === 'exit') return 0;
+    const action = choice === 'full' || choice === 'custom' ?
+      (receipt?.entries.length ? 'update' : 'install') : choice;
+    if (action === 'verify') return diagnose(context, io, true);
     if (action === 'recover') {
       const roots = await rootIdentities(context.home, context.lockRoots);
       const displayed = await readRecovery(context);
@@ -153,11 +107,11 @@ async function wizard(context, options, io) {
       return 0;
     }
     requireThat(!await hasJournal(context.home), 'Сначала завершите прерванную операцию');
-    const receipt = await readReceipt(context);
-    const selection = action === 'rollback' ? [] : await select(action, receipt, context, ask, write);
+    const selection = action === 'rollback' ? [] : await choose(choice, context, receipt, ask, write);
     const makePlan = async (prior, prepared) => action === 'rollback' ? planRollback(context, prior) :
       buildPlan({ ...context, action, selection, receipt: prior, prepared });
     let roots = await rootIdentities(context.home, context.lockRoots);
+    write('Проверяем файлы и зависимости…');
     let plan = await makePlan(receipt);
     let prepared = plan.prepared ?? new Map();
     const staged = new Set();
@@ -174,6 +128,7 @@ async function wizard(context, options, io) {
         await confirm('Разрешить загрузку внешних материалов?');
         allowDownload = true;
       }
+      write('Готовим скиллы · ' + missing.length);
       const materials = await prepareSelection(context.release, missing,
         { home: context.home, localRoot: options.localRoot, allowDownload });
       for (const [key, bytes] of materials) prepared.set(key, bytes);
@@ -186,9 +141,17 @@ async function wizard(context, options, io) {
       return 0;
     }
     while (true) {
-      displayPlan(plan, write);
+      write(action === 'rollback' ? 'Возврат к предыдущему состоянию' : 'План изменений · ' + plan.version);
+      displayPlan(plan, changedPairs(plan), write);
       if (plan.downgrades.length) await confirm('Разрешить понижение версии ' + plan.downgrades.join(', ') + '?');
-      await confirm('Применить этот план?');
+      const answer = await ask('Подробности — d. Применить этот план? [y/N] ');
+      if (answer?.toLowerCase() === 'd') {
+        displayPlan(plan, changedPairs(plan), write, true);
+        await confirm('Применить этот план?');
+      } else {
+        requireThat(answer?.toLowerCase() === 'y', 'Отменено');
+      }
+      write('Проверяем состояние перед записью…');
       const current = await withLocks(context.home, context.lockRoots, 'exclusive', async (lockedRoots) => {
         requireThat(!await hasJournal(context.home), 'Сначала завершите прерванную операцию');
         context.clients = await discoverClients(context.env, options.roots);
@@ -206,8 +169,10 @@ async function wizard(context, options, io) {
           }
         };
         for (const entry of plan.after.filter((entry) => affected.has(pairKey(entry)))) includeDependencies(entry);
+        write(action === 'rollback' ? 'Возвращаем предыдущие файлы…' : 'Сохраняем снимок и применяем изменения…');
         await applyPlan(context, plan, prepared, async () => {
           if (action === 'rollback') return;
+          write('Проверяем установленные скиллы…');
           const report = await verifyEntries(context, plan.after, affected);
           for (const notice of report.notices) write(notice);
           requireThat(!report.problems.length, report.problems.join('\n'));
@@ -224,7 +189,8 @@ async function wizard(context, options, io) {
       }
       if (action === 'rollback') prepared = plan.prepared;
     }
-    write('Готово.');
+    write(action === 'rollback' ? 'Откат выполнен.' : 'Готово. Файлы проверены.');
+    write('Откройте новую сессию агента и проверьте доступность скиллов.');
     return 0;
   } finally {
     input.close();

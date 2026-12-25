@@ -41,7 +41,7 @@ class PackTests(unittest.TestCase):
         cls.payload = b.verify_archive(cls.archive, cls.inventory)
 
     def test_inventory_and_reproducibility(self):
-        self.assertEqual(len(self.inventory), 418)
+        self.assertEqual(len(self.inventory), 419)
         self.assertEqual(self.metadata["sha256"], b.sha(self.archive))
         self.assertEqual(self.metadata["inventorySha256"],
                          b.sha((self.output / "pack-inventory.json").read_bytes()))
@@ -256,6 +256,8 @@ class PackTests(unittest.TestCase):
             data["sources"][0]["version"] = version
             for component in data["components"]:
                 component["version"] = version
+                for dep in component["requires"]:
+                    dep["version"] = version
 
         def with_manifest(root, edit):
             path = root / "release/manifest.json"

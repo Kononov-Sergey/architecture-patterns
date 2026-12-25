@@ -800,7 +800,16 @@
       "version": "0.1.0",
       "source": "k-skills-bundled",
       "sourceDir": "skills/code-review-and-quality",
-      "requires": [],
+      "requires": [
+        {
+          "id": "preferred-models",
+          "version": "0.1.0"
+        },
+        {
+          "id": "sol-loop",
+          "version": "0.1.0"
+        }
+      ],
       "validator": null,
       "files": [
         {
@@ -1020,7 +1029,20 @@
       "version": "0.1.0",
       "source": "k-skills-bundled",
       "sourceDir": "skills/full-prepare",
-      "requires": [],
+      "requires": [
+        {
+          "id": "preferred-models",
+          "version": "0.1.0"
+        },
+        {
+          "id": "ponytail",
+          "version": "0.1.0"
+        },
+        {
+          "id": "interview-me",
+          "version": "0.1.0"
+        }
+      ],
       "validator": null,
       "files": [
         {
@@ -1059,7 +1081,28 @@
       "version": "0.1.0",
       "source": "k-skills-bundled",
       "sourceDir": "skills/full-send",
-      "requires": [],
+      "requires": [
+        {
+          "id": "preferred-models",
+          "version": "0.1.0"
+        },
+        {
+          "id": "ponytail",
+          "version": "0.1.0"
+        },
+        {
+          "id": "sol-loop",
+          "version": "0.1.0"
+        },
+        {
+          "id": "file-pr",
+          "version": "0.1.0"
+        },
+        {
+          "id": "babysit-pr",
+          "version": "0.1.0"
+        }
+      ],
       "validator": null,
       "files": [
         {
@@ -1091,7 +1134,12 @@
       "version": "0.1.0",
       "source": "k-skills-bundled",
       "sourceDir": "skills/full-stop",
-      "requires": [],
+      "requires": [
+        {
+          "id": "full-send",
+          "version": "0.1.0"
+        }
+      ],
       "validator": null,
       "files": [
         {
@@ -1814,7 +1862,16 @@
       "version": "0.1.0",
       "source": "k-skills-bundled",
       "sourceDir": "skills/sol-loop",
-      "requires": [],
+      "requires": [
+        {
+          "id": "preferred-models",
+          "version": "0.1.0"
+        },
+        {
+          "id": "ponytail-review",
+          "version": "0.1.0"
+        }
+      ],
       "validator": null,
       "files": [
         {
@@ -2347,7 +2404,12 @@
       "version": "0.1.0",
       "source": "k-skills-bundled",
       "sourceDir": "skills/using-agent-skills",
-      "requires": [],
+      "requires": [
+        {
+          "id": "preferred-models",
+          "version": "0.1.0"
+        }
+      ],
       "validator": null,
       "files": [
         {
