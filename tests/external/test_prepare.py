@@ -20,6 +20,17 @@ URL = 'https://raw.githubusercontent.com/example/skills/' + 'a' * 40 + '/skills/
 
 
 class PreparationTests(unittest.TestCase):
+    def test_openrouter_readme_keeps_links_at_the_pinned_revision(self):
+        output = Path('openrouter-typescript-sdk/README.md')
+        url = f'https://raw.githubusercontent.com/OpenRouterTeam/skills/{"a" * 40}/skills/{output}'
+        blob = f'https://github.com/OpenRouterTeam/skills/blob/{"a" * 40}'.encode()
+        original = b'[install](../../README.md#installing) [migration](../openrouter-agent-migration/README.md)'
+        expected = (b'[install](' + blob + b'/README.md#installing) [migration](' +
+                    blob + b'/skills/openrouter-agent-migration/README.md)')
+        self.assertEqual(PREPARE.adapt_openrouter_readme(original, url, PREPARE.digest(expected), output), expected)
+        with self.assertRaisesRegex(PREPARE.PreparationError, 'adaptation mismatch'):
+            PREPARE.adapt_openrouter_readme(original, url, PREPARE.digest(original), output)
+
     def test_proxy_uses_python_environment_rules_and_no_fallback(self):
         target = ('raw.githubusercontent.com', 443)
         upper = ('127.0.0.1', 12345)

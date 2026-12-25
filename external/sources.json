@@ -23,7 +23,8 @@
       "README.md": {
         "source": "README.md",
         "bytes": 1385,
-        "sha256": "c154a6834e99de568a1a6bd3f73b58958e8af0291f931cb2eab9f1eaee923d73"
+        "sha256": "c154a6834e99de568a1a6bd3f73b58958e8af0291f931cb2eab9f1eaee923d73",
+        "resultSha256": "28ca343bdaf65bcae5282d8ea67eda981d18c31a6ca182305fd0da3d70c0264d"
       },
       "SKILL.md": {
         "source": "SKILL.md",
@@ -79,7 +80,8 @@
       "README.md": {
         "source": "README.md",
         "bytes": 1884,
-        "sha256": "af672a898f92841fe37d7ffadfc98fd666215db1c82cdb15da3631370719940b"
+        "sha256": "af672a898f92841fe37d7ffadfc98fd666215db1c82cdb15da3631370719940b",
+        "resultSha256": "dde1c0ba7d01ae8d61a9c362e4bb0b787144f549feefc745ac888790102a451f"
       },
       "metadata.json": {
         "source": "metadata.json",
