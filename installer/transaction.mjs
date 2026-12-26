@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path';
 import { checkLocal, currentFile, pairKey, sameFile, validateEntries, validateFileState } from './plan.mjs';
 import { fields, fileLimit, hashPattern } from './release.mjs';
 import { absolutePath, adoptLegacyHome, digest, encode, finishAdoption, inspectPathChain, ownedAdoptionPending,
-  parseStrictJson, readOrdinary, requireThat, statePaths, syncDir, syncExistingParent, within } from './state.mjs';
+  parseStrictJson, preexistingCurrentHome, readOrdinary, requireThat, statePaths, syncDir, syncExistingParent,
+  within } from './state.mjs';
 
 const limits = { receipt: 16 << 20, journal: 64 << 20, snapshot: 128 << 20 };
 const txPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -271,7 +272,7 @@ async function removeLegacyInterruptedHome(home, journal) {
 }
 
 async function removeAdoptionServiceParent(home, journal) {
-  if (!(await adoptionPending(home))) return;
+  if (!(await adoptionPending(home)) || await preexistingCurrentHome(home)) return;
   const current = join(home, '.ks-kit');
   const created = journal.createdServiceDirs ?? [];
   if (created.includes(current) || !created.includes(join(current, 'state'))) return;
