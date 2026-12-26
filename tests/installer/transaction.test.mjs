@@ -1401,6 +1401,31 @@ test('legacy prepare recovery keeps a pre-existing HOME/.k-skills/state director
   await assert.rejects(stat(join(home, '.ks-kit')), { code: 'ENOENT' });
 });
 
+test('adoption leaves a personal snapshot adopt temporary file in HOME/.k-skills/state', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const receipt = parseStrictJson(await readFile(join(home, '.k-skills/state/receipt.json')), { canonical: true });
+  const personal = join(home, '.k-skills/state/snapshot.' + receipt.txId + '.json.ks-kit-adopt.tmp');
+  await writeFile(personal, '{"note":"personal"}\n');
+  await readReceipt(context);
+  assert.equal(await readFile(personal, 'utf8'), '{"note":"personal"}\n');
+  await assert.rejects(stat(join(home, '.ks-kit/state/snapshot.' + receipt.txId + '.json.ks-kit-adopt.tmp')),
+    { code: 'ENOENT' });
+});
+
+test('adoption leaves a foreign UUID hashed temporary file in HOME/.k-skills/state', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const hashed = join(home, '.k-skills/state/.k-skills-journal.12345678-1234-1234-1234-123456789abc.' +
+    digest(join(home, '.k-skills/state/receipt.json')).slice(0, 20) + '.tmp');
+  await writeFile(hashed, 'personal\n');
+  await readReceipt(context);
+  assert.equal(await readFile(hashed, 'utf8'), 'personal\n');
+  await assert.rejects(stat(join(home, '.ks-kit/state', hashed.slice(hashed.lastIndexOf('/') + 1))), { code: 'ENOENT' });
+});
+
 test('EXDEV at replacement preserves the previous committed snapshot', async (t) => {
   const { context, prepared, plan, home } = await fixture(t);
   await applyPlan(context, await plan('install', null), prepared, () => {});

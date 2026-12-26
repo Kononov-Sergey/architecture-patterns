@@ -698,10 +698,20 @@ async function ownedLegacyTemps(home) {
   return false;
 }
 
-function ownedStateName(name) {
-  return name === 'receipt.json' || new RegExp(`^snapshot\\.${legacyUuid}\\.json(?:\\.ks-kit-adopt\\.tmp)?$`).test(name) ||
-    /^\.ks-kit-journal\.[a-f0-9-]{36}\.[a-f0-9]{20}\.tmp$/.test(name) ||
-    /^\.k-skills-journal\.[a-f0-9-]{36}\.[a-f0-9]{20}\.tmp$/.test(name);
+async function ownedStateName(home, dir, name) {
+  if (name === 'receipt.json' || new RegExp(`^snapshot\\.${legacyUuid}\\.json$`).test(name)) return true;
+  if (new RegExp(`^snapshot\\.${legacyUuid}\\.json\\.ks-kit-adopt\\.tmp$`).test(name)) {
+    try {
+      return ownedAdoptTemp(join(dir, name), parseStrictJson(await readFile(join(dir, name)),
+        { canonical: true, maxBytes: 128 << 20 }));
+    } catch (error) {
+      if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
+      return false;
+    }
+  }
+  if (await ownedLegacyTemp(home, dir, name)) return true;
+  const legacyName = name.replace('.ks-kit-journal.', '.k-skills-journal.');
+  return legacyName !== name && await ownedLegacyTemp(home, dir, legacyName);
 }
 
 async function moveOwnedEntries(from, to, owned) {
@@ -710,7 +720,7 @@ async function moveOwnedEntries(from, to, owned) {
   await ensureDir(to);
   let moved = false;
   for (const name of await readdir(from)) {
-    if (!owned(name)) continue;
+    if (!(await owned(name))) continue;
     requireThat(!(await pathExists(join(to, name))), 'Найдены одновременно ~/.k-skills и ~/.ks-kit');
     await rename(join(from, name), join(to, name));
     moved = true;
@@ -953,7 +963,7 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
   if (hasLegacyJournal) await rename(legacyJournal, currentJournal);
   await renameLegacyTemps(home, home);
   const movedState = legacyInstall && (await ownedLegacyState(home) || await ownedLegacyTemps(home)) ?
-    await moveOwnedEntries(legacyState, currentState, ownedStateName) : false;
+    await moveOwnedEntries(legacyState, currentState, (name) => ownedStateName(home, legacyState, name)) : false;
   const movedTemplates = moveTemplates ?
     await moveOwnedEntries(legacyTemplates, currentTemplates, (name) => ownedTemplates.has(name)) : false;
   if (await adoptionPendingExists(home)) await removeAdoptTemps(home);
