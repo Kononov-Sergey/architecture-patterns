@@ -606,8 +606,6 @@ export async function adoptLegacyHome(home) {
   const hasLegacyJournal = await pathExists(legacyJournal);
   const hasCurrentJournal = await pathExists(currentJournal);
   requireThat(!(hasLegacyJournal && hasCurrentJournal), 'Найдены одновременно старый и новый журнал ks-kit');
-  if (hasLegacyJournal) await rename(legacyJournal, currentJournal);
-  await renameLegacyTemps(home);
   const legacyState = join(legacyDir, 'state');
   const legacyTemplates = join(legacyDir, 'templates');
   const currentState = join(currentDir, 'state');
@@ -623,7 +621,9 @@ export async function adoptLegacyHome(home) {
   if (moveTemplates) {
     requireThat(!(await pathExists(currentTemplates)), 'Найдены одновременно ~/.k-skills и ~/.ks-kit');
   }
-  if (await pathExists(legacyState) || moveTemplates) await assertLegacySnapshotHashes(home);
+  if (await pathExists(legacyState) || moveTemplates || hasLegacyJournal) await assertLegacySnapshotHashes(home);
+  if (hasLegacyJournal) await rename(legacyJournal, currentJournal);
+  await renameLegacyTemps(home);
   const movedState = await moveIfPresent(legacyState, currentState);
   const movedTemplates = moveTemplates ? await moveIfPresent(legacyTemplates, currentTemplates) : false;
   await removeAdoptTemps(home);

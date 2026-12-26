@@ -627,6 +627,22 @@ test('legacy snapshot hash mismatch stays detectable after adoption', async (t) 
   await assert.rejects(readReceipt(context), /Missing or damaged snapshot/);
 });
 
+test('failed legacy hash check leaves the 0.1.0 journal in place', async (t) => {
+  const { context, home } = await fixture(t);
+  crash(context, 'applied-file');
+  await relocateToLegacyHome(home);
+  const journalPath = join(home, '.k-skills-journal.json');
+  const journal = parseStrictJson(await readFile(journalPath), { canonical: true });
+  const snapshotPath = join(home, '.k-skills/state', 'snapshot.' + journal.txId + '.json');
+  const snapshot = parseStrictJson(await readFile(snapshotPath), { canonical: true });
+  snapshot.createdTargetDirs = [];
+  await writeFile(snapshotPath, encode(snapshot), { mode: 0o600 });
+  await assert.rejects(readReceipt(context), /Missing or damaged snapshot/);
+  assert.equal((await stat(journalPath)).isFile(), true);
+  await assert.rejects(stat(join(home, '.ks-kit-journal.json')), { code: 'ENOENT' });
+  assert.equal((await stat(join(home, '.k-skills/state', 'snapshot.' + journal.txId + '.json'))).isFile(), true);
+});
+
 test('legacy workspace at HOME/.k-skills/templates stays in place after adoption', async (t) => {
   const { context, home, workspace } = await workspaceFixture(t, join('.k-skills', 'templates'));
   await relocateToLegacyHome(home);
