@@ -150,10 +150,10 @@ export async function readOrdinary(path, root, limit, mode) {
 }
 
 export function statePaths(home) {
-  const state = resolve(home, '.k-skills/state');
+  const state = resolve(home, '.ks-kit/state');
   return {
     state, receipt: resolve(state, 'receipt.json'),
-    journal: resolve(home, '.k-skills-journal.json'),
+    journal: resolve(home, '.ks-kit-journal.json'),
     snapshot: (id) => resolve(state, 'snapshot.' + id + '.json'),
   };
 }
@@ -194,7 +194,7 @@ export async function withLocks(home, roots, mode, run) {
       const result = spawnSync('flock', ['-n', mode === 'shared' ? '-s' : '-x', '-E', '42', '3'],
         { stdio: ['ignore', 'ignore', 'pipe', file.fd] });
       if (result.error) throw result.error;
-      requireThat(result.status !== 42, 'Another KS Skills process holds the lock');
+      requireThat(result.status !== 42, 'Another ks-kit process holds the lock');
       if (result.status !== 0) throw new Error('flock failed');
     }
     requireThat(JSON.stringify(identities) === JSON.stringify(await rootIdentities(home, roots)),

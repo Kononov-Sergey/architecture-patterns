@@ -14,7 +14,7 @@ const parse = (value, sources = catalog) => parseReleaseManifest(Buffer.from(JSO
 
 test('validates pinned release, v1 example and the single executable exception', async () => {
   const release = await loadRelease();
-  assert.equal(release.manifest.release, '0.1.0');
+  assert.equal(release.manifest.release, '0.1.1');
   assert.equal(release.components.size, 46);
   assert.deepEqual(parse(cases.valid, {}).manifest.profile.roles, ['demo-reviewer']);
   const executable = [...release.components.values()].flatMap((entry) => entry.files
@@ -41,7 +41,7 @@ test('rejects undefined schema, invalid roles, executable mode drift and unresol
 });
 
 test('markup distinguishes YAML comments from actual descriptions', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'k-skills-markup-'));
+  const root = await mkdtemp(join(tmpdir(), 'ks-kit-markup-'));
   t.after(() => rm(root, { force: true, recursive: true }));
   await symlink(fileURLToPath(new URL('../../validators', import.meta.url)), join(root, 'validators'));
   await mkdir(join(root, 'demo'));

@@ -10,7 +10,7 @@ import { absolutePath, digest, encode, inspectPathChain, parseStrictJson, readOr
 const limits = { receipt: 16 << 20, journal: 64 << 20, snapshot: 128 << 20 };
 const txPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const hash = (value) => value === null ? null : digest(encode(value));
-const transactionTemp = (path, id) => join(dirname(path), '.k-skills-journal.' + id + '.' +
+const transactionTemp = (path, id) => join(dirname(path), '.ks-kit-journal.' + id + '.' +
   digest(path).slice(0, 20) + '.tmp');
 const depthOrder = (a, b) => a.length - b.length || a.localeCompare(b);
 const order = (paths) => [...new Set(paths)].sort(depthOrder);
@@ -47,7 +47,7 @@ async function replace(path, data, mode, id, hook = () => {}, recheck = () => {}
 }
 
 async function publish(home, journal, path, hook = () => {}) {
-  const temp = join(home, '.k-skills-journal.' + journal.txId + '.tmp');
+  const temp = join(home, '.ks-kit-journal.' + journal.txId + '.tmp');
   await writeTemp(temp, encode(journal), 0o600);
   await hook('before-publication', path);
   await link(temp, path);
@@ -81,7 +81,7 @@ export async function readReceipt(context) {
 
 async function checkServiceDirectories({ home, mountinfo }) {
   await checkLocal(statePaths(home).state, mountinfo);
-  for (const dir of [join(home, '.k-skills'), statePaths(home).state]) {
+  for (const dir of [join(home, '.ks-kit'), statePaths(home).state]) {
     const stat = await inspectPathChain(dir, home, { directory: true });
     const forbidden = dir === statePaths(home).state ? 0o077 : 0o022;
     requireThat(!stat || (stat.uid === process.getuid() && (stat.mode & forbidden) === 0),
@@ -108,7 +108,7 @@ async function journalInput(home) {
       'Active journal changed');
     const value = parseStrictJson(await fd.readFile(), { maxBytes: limits.journal, canonical: true });
     validId(value.txId);
-    const twin = join(home, '.k-skills-journal.' + value.txId + '.tmp');
+    const twin = join(home, '.ks-kit-journal.' + value.txId + '.tmp');
     const other = await lstat(twin);
     requireThat(other.isFile() && other.nlink === 2 && other.dev === stat.dev && other.ino === stat.ino,
       'Unrecognized journal publication');

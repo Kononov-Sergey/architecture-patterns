@@ -11,7 +11,7 @@ import { verifyEntries } from '../../installer/verify.mjs';
 import { applyPlan, hasJournal, planRollback, readReceipt, readRecovery, recover } from '../../installer/transaction.mjs';
 
 async function fixture(t) {
-  const home = await mkdtemp(join(tmpdir(), 'k-skills-test-'));
+  const home = await mkdtemp(join(tmpdir(), 'ks-kit-test-'));
   t.after(() => rm(home, { recursive: true, force: true }));
   await mkdir(join(home, 'bin'));
   await writeFile(join(home, 'bin', 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
@@ -236,7 +236,7 @@ test('interruption before publication leaves only an inert temporary file', asyn
   const { context, home, prepared, plan } = await fixture(t);
   crash(context, 'before-publication');
   assert.equal(await hasJournal(home), false);
-  assert.equal((await readdir(home)).filter((name) => name.startsWith('.k-skills-journal.')).length, 1);
+  assert.equal((await readdir(home)).filter((name) => name.startsWith('.ks-kit-journal.')).length, 1);
   await applyPlan(context, await plan('install', null), prepared, () => {});
   assert.equal((await readReceipt(context)).entries.length, 1);
 });
@@ -273,10 +273,10 @@ test('restrictive umask still creates private and traversable directories', asyn
 
 test('existing shared templates parent is compatible with private state', async (t) => {
   const { context, home, prepared, plan } = await fixture(t);
-  await mkdir(join(home, '.k-skills/templates'), { recursive: true, mode: 0o755 });
+  await mkdir(join(home, '.ks-kit/templates'), { recursive: true, mode: 0o755 });
   assert.equal(await readReceipt(context), null);
   await applyPlan(context, await plan('install', null), prepared, () => {});
-  assert.equal((await stat(join(home, '.k-skills'))).mode & 0o7777, 0o755);
+  assert.equal((await stat(join(home, '.ks-kit'))).mode & 0o7777, 0o755);
   assert.equal((await stat(statePaths(home).state)).mode & 0o7777, 0o700);
 });
 

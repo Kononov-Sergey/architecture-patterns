@@ -26,9 +26,9 @@ def copy_inputs(destination):
 class PackTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cache = os.getenv("K_SKILLS_TEST_CACHE")
+        cache = os.getenv("KS_KIT_TEST_CACHE")
         if not cache:
-            raise RuntimeError("Set K_SKILLS_TEST_CACHE to a prepared preview cache")
+            raise RuntimeError("Set KS_KIT_TEST_CACHE to a prepared preview cache")
         cls.cache = Path(cache).resolve()
         cls.temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.temp.cleanup)
@@ -301,14 +301,21 @@ class PackTests(unittest.TestCase):
             ("old package name", lambda root: edit_json(root, "release/package.json",
                                                         lambda data: data.update(name="k-skills")),
              "npm package metadata", "Package metadata"),
+            ("old bin name", lambda root: edit_json(root, "release/package.json",
+                                                    lambda data: data.update(bin={"k-skills": b.CLI})),
+             "npm package metadata", "Package metadata"),
+            ("old repository", lambda root: edit_json(
+                root, "release/package.json",
+                lambda data: data.update(repository={"type": "git", "url": "git+https://github.com/Kononov-Sergey/k-skills.git"})),
+             "npm package metadata", "Package metadata"),
             ("private", lambda root: edit_json(root, "release/package.json", lambda data: data.update(private=0)),
              "npm package metadata", "Package metadata"),
             ("license metadata", lambda root: edit_json(root, "release/package.json",
                                                         lambda data: data.update(license="Apache-2.0")),
              "npm package metadata", "Package metadata"),
-            ("different stable version", lambda root: change_version(root, "0.1.1"),
+            ("different stable version", lambda root: change_version(root, "0.1.2"),
              "release version", "profile or version"),
-            ("prerelease", lambda root: change_version(root, "0.1.0-rc.1"), "release version", "profile or version"),
+            ("prerelease", lambda root: change_version(root, "0.1.1-rc.1"), "release version", "profile or version"),
             ("source URL", lambda root: with_manifest(root, lambda data:
                                                        data["sources"][0].update(url="https://example.com")),
              "bundled source", "bundled source"),
@@ -403,7 +410,7 @@ class PackTests(unittest.TestCase):
             empty = temp / "empty-cache"
             empty.mkdir()
             for args, code, message in [
-                (["--check"], 0, "OK KS Skills release"),
+                (["--check"], 0, "OK ks-kit release"),
                 (["--out", out], 2, "--out and --cache must be supplied together"),
                 (["--out", out_link, "--cache", self.cache], 1, "new directory"),
                 (["--out", alias / "checkout/preview", "--cache", self.cache], 1, "outside the checkout"),

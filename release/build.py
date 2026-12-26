@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and verify the KS Skills npm release."""
+"""Build and verify the ks-kit npm release."""
 import argparse
 import hashlib
 import ipaddress
@@ -32,7 +32,7 @@ PART = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
 PATH = re.compile(rf"{PART}(?:/{PART})*")
 HEX = re.compile(r"[a-f0-9]{64}")
 EXTERNAL_IDS = {"obsidian-cli", "openrouter-models", "openrouter-typescript-sdk"}
-RELEASE_VERSION = "0.1.0"
+RELEASE_VERSION = "0.1.1"
 MIT_SHA256 = "1d110ca99bac6e70846425a1b3a3921b4dafe4835684c3520291d753424acffc"
 AUTHOR_SKILLS = ("architecture-patterns", "backend-arch-brief", "full-prepare", "preferred-models")
 LICENSE_NAMES = {"LICENSE", "LICENSE.txt", "LICENSE.MIT", "LICENSE.vitest"}
@@ -48,7 +48,7 @@ RELEASE_REQUIRES = {
     "using-agent-skills": ["preferred-models", "full-prepare", "full-send"],
 }
 SOURCE_DEFAULTS = dict.fromkeys(("owner", "license", "url", "bytes", "sha256"))
-BUNDLED_SOURCE = {**SOURCE_DEFAULTS, "id": "k-skills-bundled", "origin": None, "revision": None,
+BUNDLED_SOURCE = {**SOURCE_DEFAULTS, "id": "ks-kit-bundled", "origin": None, "revision": None,
                   "distribution": "repack", "update": "release-package"}
 EXTERNAL_SOURCE = {**SOURCE_DEFAULTS, "distribution": "external", "update": "pinned-revision", "version": None}
 STATIC_FILES = {
@@ -386,11 +386,11 @@ def expected_package(bundled):
     return {
         "name": "ks-kit", "version": RELEASE_VERSION, "private": False,
         "license": "MIT",
-        "repository": {"type": "git", "url": "git+https://github.com/Kononov-Sergey/k-skills.git"},
+        "repository": {"type": "git", "url": "git+https://github.com/Kononov-Sergey/ks-kit.git"},
         "type": "module", "os": ["linux"], "engines": {"node": ">=20.19.0"},
         "files": [*(path for path in STATIC_FILES.values() if path != "package.json"),
                   *(f"skills/{ident}/" for ident in sorted(bundled))],
-        "bin": {"k-skills": CLI},
+        "bin": {"ks-kit": CLI},
         "dependencies": {"markdown-it": "15.2.0"}, "bundleDependencies": ["markdown-it"],
     }
 
@@ -622,7 +622,7 @@ def build(root, cache, out=None):
                 "output must be a new directory outside the checkout")
         require(cache.is_dir(), "prepared npm cache is unavailable")
     payload, package, lock, dependencies_pin = checked_inputs(root)
-    with tempfile.TemporaryDirectory(prefix="k-skills-") as work:
+    with tempfile.TemporaryDirectory(prefix="ks-kit-") as work:
         temp = Path(work)
         stage, home, packed = (temp / name for name in ("stage", "home", "packed"))
         for directory in (stage, home, packed):
@@ -686,7 +686,7 @@ def main():
     except OSError as exc:
         print(f"release: {exc}", file=sys.stderr)
         return 2
-    print("OK KS Skills release")
+    print("OK ks-kit release")
     return 0
 
 

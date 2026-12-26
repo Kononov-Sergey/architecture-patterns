@@ -9,7 +9,7 @@ import { digest } from '../../installer/state.mjs';
 import { applyPlan, readReceipt } from '../../installer/transaction.mjs';
 
 test('adapted external output is reused offline for no-op, while reinstall requires source bytes', async (t) => {
-  const temp = await mkdtemp(join(tmpdir(), 'k-skills-external-'));
+  const temp = await mkdtemp(join(tmpdir(), 'ks-kit-external-'));
   t.after(() => rm(temp, { recursive: true, force: true }));
   const home = join(temp, 'home');
   const root = join(temp, 'package');

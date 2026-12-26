@@ -379,7 +379,7 @@
                 "const": "skill"
               },
               "source": {
-                "const": "k-skills-bundled"
+                "const": "ks-kit-bundled"
               },
               "sourceDir": {
                 "const": "skills/babysit-pr"

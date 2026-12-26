@@ -10,7 +10,7 @@ const file = (path, slot = 'skills') => ({ path, slot });
 const skill = (...files) => [{ id: 'demo', files }];
 
 async function fixture(t) {
-  const temp = await mkdtemp(join(await realpath(tmpdir()), 'k-skills-adapters-'));
+  const temp = await mkdtemp(join(await realpath(tmpdir()), 'ks-kit-adapters-'));
   t.after(() => rm(temp, { recursive: true, force: true }));
   const root = join(temp, 'sandbox');
   await mkdir(root, { mode: 0o700 });
@@ -75,9 +75,9 @@ test('maps documented layouts, preserves nested files, and leaves each destinati
     components: skill(file('demo.md', 'templates')),
   });
   assert.deepEqual(clients.map(({ targets }) => targets.map(target => target.relativePath)), [
-    ['.k-skills/templates/codex/demo/demo.md'],
-    ['.k-skills/templates/cursor/demo/demo.md'],
-    ['.k-skills/templates/antigravity/demo/demo.md'],
+    ['.ks-kit/templates/codex/demo/demo.md'],
+    ['.ks-kit/templates/cursor/demo/demo.md'],
+    ['.ks-kit/templates/antigravity/demo/demo.md'],
   ]);
   assert.deepEqual(conflicts, []);
   assert.deepEqual(await readdir(root), []);
@@ -440,7 +440,7 @@ test('detects equal and nested file destinations across clients and selected fil
   const templates = await resolveAdapters({
     clients: [client()], components: skill(file('demo.md', 'templates'), file('demo.md', 'templates')),
   });
-  assert.equal(templates.conflicts[0].path, join(root, '.k-skills/templates/codex/demo/demo.md'));
+  assert.equal(templates.conflicts[0].path, join(root, '.ks-kit/templates/codex/demo/demo.md'));
 });
 
 test('checks overlapping roots and includes unavailable and blocked destinations', async t => {
