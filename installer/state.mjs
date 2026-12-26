@@ -192,6 +192,13 @@ function translateLegacyDirs(paths) {
   return paths.map(translateLegacyPath);
 }
 
+function recomputeAffectedDirs(home, data) {
+  const depthOrder = (a, b) => a.length - b.length || a.localeCompare(b);
+  return [...new Set([home, statePaths(home).state, ...data.operations.map(({ path }) => dirname(path)),
+    ...[...data.createdServiceDirs, ...data.createdTargetDirs, ...data.removedTargetDirs]
+      .flatMap((dir) => [dir, dirname(dir)])])].sort(depthOrder);
+}
+
 async function readCanonical(path, maxBytes) {
   return parseStrictJson(await readFile(path), { canonical: true, maxBytes });
 }
@@ -248,6 +255,7 @@ async function rewriteLegacyState(home) {
         removedTargetDirs: translateLegacyDirs(snapshot.removedTargetDirs),
         affectedDirs: translateLegacyDirs(snapshot.affectedDirs),
       };
+      next.affectedDirs = recomputeAffectedDirs(home, next);
       await writeCanonical(snapshotPath, next);
       changed = true;
     }
@@ -276,6 +284,7 @@ async function rewriteLegacyState(home) {
         removedTargetDirs: translateLegacyDirs(journal.removedTargetDirs),
         affectedDirs: translateLegacyDirs(journal.affectedDirs),
       };
+      next.affectedDirs = recomputeAffectedDirs(home, next);
       if (await pathExists(paths.snapshot(next.txId))) {
         next.snapshotHash = digest(encode(await readCanonical(paths.snapshot(next.txId), 128 << 20)));
         if (next.after) next.after.snapshotHash = next.snapshotHash;

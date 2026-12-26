@@ -8,7 +8,7 @@ import { buildPlan, discoverClients } from '../../installer/plan.mjs';
 import { loadRelease, prepareSelection } from '../../installer/release.mjs';
 import { digest, encode, parseStrictJson, statePaths, withLocks } from '../../installer/state.mjs';
 import { verifyEntries } from '../../installer/verify.mjs';
-import { applyPlan, hasJournal, planRollback, readReceipt, readRecovery, recover } from '../../installer/transaction.mjs';
+import { applyPlan, hasJournal, planRollback, readReceipt, readRecovery, recover, rollbackAvailable } from '../../installer/transaction.mjs';
 
 async function fixture(t) {
   const home = await mkdtemp(join(tmpdir(), 'ks-kit-test-'));
@@ -337,11 +337,15 @@ test('created directories clear inherited setgid and remain rollbackable', async
 });
 
 function asLegacy010(value) {
-  return JSON.parse(JSON.stringify(value)
+  const legacy = JSON.parse(JSON.stringify(value)
     .replaceAll('ks-kit-bundled', 'k-skills-bundled')
     .replaceAll('/.ks-kit', '/.k-skills')
     .replaceAll('.ks-kit/', '.k-skills/')
     .replaceAll('.ks-kit-journal', '.k-skills-journal'));
+  if (Array.isArray(legacy.affectedDirs)) {
+    legacy.affectedDirs = [...legacy.affectedDirs].sort((a, b) => a.length - b.length || a.localeCompare(b));
+  }
+  return legacy;
 }
 
 async function relocateToLegacyHome(home) {
@@ -367,6 +371,7 @@ test('legacy 0.1.0 state is adopted before receipt reads and verification', asyn
   await assert.rejects(stat(join(home, '.k-skills')), { code: 'ENOENT' });
   const report = await verifyEntries(context, receipt.entries);
   assert.deepEqual(report.problems, []);
+  assert.equal(await rollbackAvailable(context, receipt), true);
 });
 
 test('legacy interrupted journal is visible and recoverable after adoption', async (t) => {
@@ -393,6 +398,7 @@ test('legacy interrupted journal is visible and recoverable after adoption', asy
     const snapshot = asLegacy010(parseStrictJson(await readFile(snapshotPath), { canonical: true }));
     await writeFile(snapshotPath, encode(snapshot), { mode: 0o600 });
     journal.snapshotHash = digest(encode(snapshot));
+    journal.affectedDirs = snapshot.affectedDirs;
     if (journal.after) journal.after.snapshotHash = journal.snapshotHash;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
