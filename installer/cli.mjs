@@ -110,7 +110,9 @@ async function wizard(context, options, io) {
       write('Восстановление завершено.');
       return 0;
     }
-    requireThat(!await hasJournal(context.home, context.lockRoots), 'Сначала завершите прерванную операцию');
+    await withLocks(context.home, context.lockRoots, 'exclusive', async () => {
+      requireThat(!await hasJournal(context.home, context.lockRoots), 'Сначала завершите прерванную операцию');
+    });
     const selection = action === 'rollback' ? [] : await choose(choice, context, receipt, ask, write);
     const makePlan = async (prior, prepared) => action === 'rollback' ? planRollback(context, prior) :
       buildPlan({ ...context, action, selection, receipt: prior, prepared });

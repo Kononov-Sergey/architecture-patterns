@@ -430,7 +430,7 @@ export async function recover(context, recovery) {
     await removeAdoptionServiceParent(home, journal);
   }
   await closeJournal(home, journal);
-  await finishAdoption(home);
+  await finishAdoption(home, journal.txId);
 }
 
 async function buildSnapshot(context, plan, txId) {

@@ -300,16 +300,36 @@ async function detachJournalTwin(home, journalPath) {
 
 function ownedAdoptTemp(path, value) {
   if (!value || typeof value !== 'object') return false;
+  const txId = typeof value.txId === 'string' &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value.txId);
   if (path.endsWith('.ks-kit-journal.json.ks-kit-adopt.tmp')) {
-    return value.schema === 1 && typeof value.txId === 'string' && ['prepare', 'apply'].includes(value.phase);
+    return value.schema === 1 && txId && ['prepare', 'apply'].includes(value.phase) &&
+      Array.isArray(value.operations) && typeof value.snapshotHash === 'string' &&
+      value.snapshotHash.length === 64 &&
+      ['before', 'after', 'previousSnapshot', 'createdServiceDirs', 'createdTargetDirs',
+        'removedTargetDirs', 'affectedDirs'].every((key) => Object.hasOwn(value, key));
   }
   if (path.endsWith('/receipt.json.ks-kit-adopt.tmp')) {
-    return value.schema === 1 && typeof value.txId === 'string' && Array.isArray(value.entries) &&
-      typeof value.snapshotHash === 'string';
+    return value.schema === 1 && txId && Array.isArray(value.entries) &&
+      typeof value.snapshotHash === 'string' && value.snapshotHash.length === 64;
   }
-  return value.schema === 1 && typeof value.txId === 'string' && Array.isArray(value.operations) &&
+  return value.schema === 1 && txId && Array.isArray(value.operations) &&
     Array.isArray(value.after) && value.blobs !== null && typeof value.blobs === 'object' &&
-    Array.isArray(value.createdServiceDirs);
+    !Array.isArray(value.blobs) && Array.isArray(value.createdServiceDirs) &&
+    Array.isArray(value.createdTargetDirs) && Array.isArray(value.removedTargetDirs) &&
+    Array.isArray(value.affectedDirs) && value.affectedDirs.length > 0 && Object.hasOwn(value, 'before');
+}
+
+async function refuseUnrecognizedJournalAdoptTemp(home) {
+  const temp = statePaths(home).journal + '.ks-kit-adopt.tmp';
+  if (!(await pathExists(temp))) return;
+  let owned = false;
+  try {
+    owned = ownedAdoptTemp(temp, parseStrictJson(await readFile(temp), { canonical: true, maxBytes: 128 << 20 }));
+  } catch (error) {
+    if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
+  }
+  requireThat(owned, 'Unrecognized temporary file: ' + temp);
 }
 
 async function removeAdoptTemps(home) {
@@ -513,9 +533,14 @@ async function assertLegacySnapshotHashes(home) {
     recorded.set(txId, previous);
   };
   const receiptPath = join(state, 'receipt.json');
-  if (await ownedCompletedReceipt(state)) {
+  if (await ownedReceiptFile(receiptPath)) {
     const receipt = await readCanonical(receiptPath, 16 << 20);
-    remember(receipt.txId, receipt.snapshotHash, true);
+    const snapshotPath = join(state, 'snapshot.' + receipt.txId + '.json');
+    if (await pathExists(snapshotPath)) {
+      requireThat(await ownedSnapshotFile(snapshotPath, 'snapshot.' + receipt.txId + '.json'),
+        'Missing or damaged snapshot');
+      remember(receipt.txId, receipt.snapshotHash, true);
+    }
   }
   const journalPath = await ownedJournalFile(statePaths(home).journal) ? statePaths(home).journal :
     await ownedJournalFile(join(home, '.k-skills-journal.json')) ? join(home, '.k-skills-journal.json') : null;
@@ -524,6 +549,12 @@ async function assertLegacySnapshotHashes(home) {
     const legacy = hasLegacyMarkers(home, journal);
     remember(journal.txId, journal.snapshotHash, legacy);
     if (journal.before) remember(journal.before.txId, journal.before.snapshotHash, legacy);
+  }
+  for (const txId of await referencedSnapshotIds(home, state)) {
+    const snapshotPath = join(state, 'snapshot.' + txId + '.json');
+    if (!(await pathExists(snapshotPath))) continue;
+    requireThat(await ownedSnapshotFile(snapshotPath, 'snapshot.' + txId + '.json'),
+      'Missing or damaged snapshot');
   }
   for (const name of await readdir(state)) {
     if (!(await installerSnapshotToRead(home, state, name))) continue;
@@ -700,7 +731,17 @@ export async function journalIsActive(home) {
   const path = statePaths(home).journal;
   if (!(await pathExists(path))) return false;
   if (await ownedJournalFile(path)) return true;
-  return !(await readableCanonical(path, 64 << 20));
+  return !(await readableJson(path, 64 << 20));
+}
+
+async function readableJson(path, maxBytes) {
+  try {
+    parseStrictJson(await readFile(path), { canonical: false, maxBytes });
+    return true;
+  } catch (error) {
+    if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
+    return false;
+  }
 }
 
 async function readableCanonical(path, maxBytes) {
@@ -728,7 +769,17 @@ async function ownedCompletedReceipt(dir) {
   const receiptPath = join(dir, 'receipt.json');
   if (!(await ownedReceiptFile(receiptPath))) return false;
   const receipt = await readCanonical(receiptPath, 16 << 20);
-  return pathExists(join(dir, 'snapshot.' + receipt.txId + '.json'));
+  return ownedSnapshotFile(join(dir, 'snapshot.' + receipt.txId + '.json'),
+    'snapshot.' + receipt.txId + '.json');
+}
+
+async function damagedReferencedSnapshot(dir) {
+  const receiptPath = join(dir, 'receipt.json');
+  if (!(await ownedReceiptFile(receiptPath))) return false;
+  const receipt = await readCanonical(receiptPath, 16 << 20);
+  const name = 'snapshot.' + receipt.txId + '.json';
+  const snapshotPath = join(dir, name);
+  return await pathExists(snapshotPath) && !(await ownedSnapshotFile(snapshotPath, name));
 }
 
 async function ownedSnapshotFile(path, name) {
@@ -754,7 +805,9 @@ async function ownedSnapshotName(dir, name) {
 async function referencedSnapshotIds(home, dir) {
   const ids = new Set();
   const receiptPath = join(dir, 'receipt.json');
-  if (await ownedCompletedReceipt(dir)) ids.add((await readCanonical(receiptPath, 16 << 20)).txId);
+  if (await ownedCompletedReceipt(dir) || await damagedReferencedSnapshot(dir)) {
+    ids.add((await readCanonical(receiptPath, 16 << 20)).txId);
+  }
   const journalPath = await ownedJournalFile(statePaths(home).journal) ? statePaths(home).journal :
     await ownedJournalFile(join(home, '.k-skills-journal.json')) ? join(home, '.k-skills-journal.json') : null;
   if (journalPath) {
@@ -824,11 +877,11 @@ async function moveOwnedEntries(from, to, owned) {
   return moved;
 }
 
-export async function finishAdoption(home) {
+export async function finishAdoption(home, recoveredTxId = null) {
   const pending = await readAdoptionPending(home);
   if (!pending) return;
-  const txId = await currentAdoptionTxId(home);
-  if (txId !== null && pending.txId !== txId) return;
+  const txId = recoveredTxId ?? await currentAdoptionTxId(home);
+  if (txId === null || pending.txId !== txId) return;
   await unlink(adoptionPendingPath(home));
 }
 
@@ -972,9 +1025,9 @@ async function installerCreatedKitHome(home) {
 async function hasLegacyInstall(home) {
   if (await ownedJournalFile(join(home, '.k-skills-journal.json'))) return true;
   if (await pathExists(join(home, '.k-skills-journal.json')) &&
-    !(await readableCanonical(join(home, '.k-skills-journal.json'), 64 << 20))) return true;
+    !(await readableJson(join(home, '.k-skills-journal.json'), 64 << 20))) return true;
   const state = join(home, '.k-skills/state');
-  if (await ownedCompletedReceipt(state)) return true;
+  if (await ownedCompletedReceipt(state) || await damagedReferencedSnapshot(state)) return true;
   if (await pathExists(state)) {
     for (const name of await readdir(state)) {
       if (await ownedSnapshotName(state, name)) return true;
@@ -1010,6 +1063,15 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
     !hasLegacyMarkers(home, await readCanonical(currentReceipt, 16 << 20)) &&
     !(await adoptionPendingExists(home))) {
     requireThat(!(await ownedLegacyState(home)), 'Найдены одновременно ~/.k-skills и ~/.ks-kit');
+    const leftoverJournal = join(home, '.k-skills-journal.json');
+    if (await ownedJournalFile(leftoverJournal)) {
+      const journal = await readCanonical(leftoverJournal, 64 << 20);
+      const ownedRoots = [home, join(home, '.k-skills'), join(home, '.k-skills/state')];
+      const paths = [...(journal.operations ?? []).map((operation) => operation.path),
+        ...(journal.createdServiceDirs ?? []), ...(journal.affectedDirs ?? [])];
+      requireThat(!paths.some((path) => ownedRoots.some((root) => path === root || path?.startsWith(root + '/'))),
+        'Найдены одновременно ~/.k-skills и ~/.ks-kit');
+    }
     return false;
   }
   const legacyDir = join(home, '.k-skills');
@@ -1017,7 +1079,7 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
   const legacyJournal = join(home, '.k-skills-journal.json');
   const currentJournal = join(home, '.ks-kit-journal.json');
   if (await pathExists(legacyJournal) && !(await ownedJournalFile(legacyJournal)) &&
-    !(await readableCanonical(legacyJournal, 64 << 20))) {
+    !(await readableJson(legacyJournal, 64 << 20))) {
     await readCanonical(legacyJournal, 64 << 20);
   }
   const hasLegacyJournal = await ownedJournalFile(legacyJournal);
@@ -1060,8 +1122,12 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
     requireThat(!(await pathExists(currentTemplates)), 'Найдены одновременно ~/.k-skills и ~/.ks-kit');
   }
   if (legacyInstall && !(await adoptionResume(home))) await assertLegacySnapshotHashes(home);
+  if (hasLegacyJournal) await refuseUnrecognizedJournalAdoptTemp(home);
   if (legacyInstall) await writeAdoptionPending(home);
-  if (hasLegacyJournal) await rename(legacyJournal, currentJournal);
+  if (hasLegacyJournal) {
+    requireThat(!(await pathExists(currentJournal)), 'Найдены одновременно старый и новый журнал ks-kit');
+    await rename(legacyJournal, currentJournal);
+  }
   await renameLegacyTemps(home, home);
   const movedState = legacyInstall && (await ownedLegacyState(home) || await ownedLegacyTemps(home)) ?
     await moveOwnedEntries(legacyState, currentState, (name) => ownedStateName(home, legacyState, name)) : false;
