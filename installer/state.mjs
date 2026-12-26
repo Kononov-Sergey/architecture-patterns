@@ -168,8 +168,23 @@ async function pathExists(path) {
   }
 }
 
-function translateLegacyPath(path) {
-  return path.replace(/\/\.k-skills(?=\/|$)/g, '/.ks-kit').replaceAll('.k-skills-journal', '.ks-kit-journal');
+function receiptRoots(...receipts) {
+  return [...new Set(receipts.flatMap((receipt) => (receipt?.entries ?? []).map((entry) => entry.root)))];
+}
+
+function translateLegacyPath(home, path, roots = []) {
+  if (typeof path !== 'string' || roots.includes(path)) return path;
+  const legacyHome = join(home, '.k-skills');
+  const currentHome = join(home, '.ks-kit');
+  let next = path;
+  if (next === legacyHome || next.startsWith(legacyHome + '/')) {
+    next = currentHome + next.slice(legacyHome.length);
+  }
+  next = next.replace(/\/\.k-skills\/templates(?=\/|$)/g, '/.ks-kit/templates');
+  if (next.endsWith('/.k-skills') && !roots.includes(next)) {
+    next = next.slice(0, -'.k-skills'.length) + '.ks-kit';
+  }
+  return next.replaceAll('.k-skills-journal', '.ks-kit-journal');
 }
 
 function translateLegacyEntry(entry) {
@@ -178,7 +193,7 @@ function translateLegacyEntry(entry) {
     source: entry.source === 'k-skills-bundled' ? 'ks-kit-bundled' : entry.source,
     files: entry.files.map((file) => ({
       ...file,
-      relativePath: file.relativePath.startsWith('.k-skills/') ?
+      relativePath: file.relativePath.startsWith('.k-skills/templates/') || file.relativePath === '.k-skills/templates' ?
         '.ks-kit/' + file.relativePath.slice('.k-skills/'.length) : file.relativePath,
     })),
   };
@@ -188,8 +203,8 @@ function translateLegacyReceipt(receipt) {
   return receipt && { ...receipt, entries: receipt.entries.map(translateLegacyEntry) };
 }
 
-function translateLegacyDirs(paths) {
-  return paths.map(translateLegacyPath);
+function translateLegacyDirs(home, paths, roots = []) {
+  return paths.map((path) => translateLegacyPath(home, path, roots));
 }
 
 function recomputeAffectedDirs(home, data) {
@@ -204,12 +219,25 @@ async function readCanonical(path, maxBytes) {
 }
 
 async function writeCanonical(path, value) {
-  await writeFile(path, encode(value), { mode: 0o600 });
+  const temp = path + '.ks-kit-adopt.tmp';
+  const file = await open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC |
+    constants.O_NOFOLLOW, 0o600);
+  try {
+    await file.writeFile(encode(value));
+    await file.chmod(0o600);
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+  await rename(temp, path);
+  await syncDir(dirname(path));
 }
 
-function hasLegacyMarkers(value) {
+function hasLegacyMarkers(home, value) {
   const text = JSON.stringify(value && typeof value === 'object' ? { ...value, blobs: undefined } : value);
-  return text.includes('k-skills-bundled') || text.includes('/.k-skills') || text.includes('.k-skills/');
+  return text.includes('k-skills-bundled') || text.includes(join(home, '.k-skills')) ||
+    text.includes('/.k-skills/templates') || text.includes('.k-skills/templates') ||
+    text.includes('.k-skills-journal');
 }
 
 async function detachJournalTwin(home, journalPath) {
@@ -222,6 +250,16 @@ async function detachJournalTwin(home, journalPath) {
     if (other.ino === stat.ino && other.dev === stat.dev) {
       await unlink(twin);
       return;
+    }
+  }
+}
+
+async function removeAdoptTemps(home) {
+  const paths = statePaths(home);
+  for (const dir of [home, paths.state]) {
+    if (!(await pathExists(dir))) continue;
+    for (const name of await readdir(dir)) {
+      if (name.endsWith('.ks-kit-adopt.tmp')) await unlink(join(dir, name));
     }
   }
 }
@@ -291,8 +329,15 @@ async function refreshReceiptHashes(home) {
   }
 }
 
-function legacyServicePath(path) {
-  return path.replaceAll('/.ks-kit/', '/.k-skills/').replaceAll('.ks-kit-journal', '.k-skills-journal');
+function legacyServicePath(home, path) {
+  const currentHome = join(home, '.ks-kit');
+  const legacyHome = join(home, '.k-skills');
+  let next = path;
+  if (next === currentHome || next.startsWith(currentHome + '/')) {
+    next = legacyHome + next.slice(currentHome.length);
+  }
+  return next.replace(/\/\.ks-kit\/templates(?=\/|$)/g, '/.k-skills/templates')
+    .replaceAll('.ks-kit-journal', '.k-skills-journal');
 }
 
 async function retargetStateTemps(home) {
@@ -322,7 +367,7 @@ async function retargetStateTemps(home) {
       const match = /^\.ks-kit-journal\.([a-f0-9-]{36})\.([a-f0-9]{20})\.tmp$/.exec(name);
       if (!match) continue;
       for (const current of candidates) {
-        const legacy = legacyServicePath(current);
+        const legacy = legacyServicePath(home, current);
         if (digest(current).slice(0, 20) !== match[2] && digest(legacy).slice(0, 20) !== match[2]) continue;
         const next = join(dir, '.ks-kit-journal.' + match[1] + '.' + digest(current).slice(0, 20) + '.tmp');
         if (join(dir, name) !== next) await rename(join(dir, name), next);
@@ -341,16 +386,19 @@ async function rewriteLegacyState(home) {
       if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
       const snapshotPath = join(paths.state, name);
       const snapshot = await readCanonical(snapshotPath, 128 << 20);
-      if (!hasLegacyMarkers(snapshot)) continue;
+      if (!hasLegacyMarkers(home, snapshot)) continue;
+      const roots = receiptRoots(snapshot.before, { entries: snapshot.after });
       const next = {
         ...snapshot,
         before: translateLegacyReceipt(snapshot.before),
         after: snapshot.after.map(translateLegacyEntry),
-        operations: snapshot.operations.map((operation) => ({ ...operation, path: translateLegacyPath(operation.path) })),
-        createdServiceDirs: translateLegacyDirs(snapshot.createdServiceDirs),
-        createdTargetDirs: translateLegacyDirs(snapshot.createdTargetDirs),
-        removedTargetDirs: translateLegacyDirs(snapshot.removedTargetDirs),
-        affectedDirs: translateLegacyDirs(snapshot.affectedDirs),
+        operations: snapshot.operations.map((operation) => ({
+          ...operation, path: translateLegacyPath(home, operation.path, roots),
+        })),
+        createdServiceDirs: translateLegacyDirs(home, snapshot.createdServiceDirs, roots),
+        createdTargetDirs: translateLegacyDirs(home, snapshot.createdTargetDirs, roots),
+        removedTargetDirs: translateLegacyDirs(home, snapshot.removedTargetDirs, roots),
+        affectedDirs: translateLegacyDirs(home, snapshot.affectedDirs, roots),
       };
       next.affectedDirs = recomputeAffectedDirs(home, next);
       await writeCanonical(snapshotPath, next);
@@ -358,7 +406,7 @@ async function rewriteLegacyState(home) {
     }
     if (await pathExists(paths.receipt)) {
       const receipt = await readCanonical(paths.receipt, 16 << 20);
-      if (hasLegacyMarkers(receipt) || changed) {
+      if (hasLegacyMarkers(home, receipt) || changed) {
         const next = translateLegacyReceipt(receipt);
         const snapshot = await readCanonical(paths.snapshot(next.txId), 128 << 20);
         next.snapshotHash = digest(encode(snapshot));
@@ -369,17 +417,20 @@ async function rewriteLegacyState(home) {
   }
   if (await pathExists(paths.journal)) {
     const journal = await readCanonical(paths.journal, 64 << 20);
-    if (hasLegacyMarkers(journal) || changed) {
+    if (hasLegacyMarkers(home, journal) || changed) {
       await detachJournalTwin(home, paths.journal);
+      const roots = receiptRoots(journal.before, journal.after);
       const next = {
         ...journal,
         before: translateLegacyReceipt(journal.before),
         after: translateLegacyReceipt(journal.after),
-        operations: journal.operations.map((operation) => ({ ...operation, path: translateLegacyPath(operation.path) })),
-        createdServiceDirs: translateLegacyDirs(journal.createdServiceDirs),
-        createdTargetDirs: translateLegacyDirs(journal.createdTargetDirs),
-        removedTargetDirs: translateLegacyDirs(journal.removedTargetDirs),
-        affectedDirs: translateLegacyDirs(journal.affectedDirs),
+        operations: journal.operations.map((operation) => ({
+          ...operation, path: translateLegacyPath(home, operation.path, roots),
+        })),
+        createdServiceDirs: translateLegacyDirs(home, journal.createdServiceDirs, roots),
+        createdTargetDirs: translateLegacyDirs(home, journal.createdTargetDirs, roots),
+        removedTargetDirs: translateLegacyDirs(home, journal.removedTargetDirs, roots),
+        affectedDirs: translateLegacyDirs(home, journal.affectedDirs, roots),
       };
       next.affectedDirs = recomputeAffectedDirs(home, next);
       if (await pathExists(paths.snapshot(next.txId))) {
@@ -412,6 +463,7 @@ export async function adoptLegacyHome(home) {
   if (hasLegacyJournal) await rename(legacyJournal, currentJournal);
   await renameLegacyTemps(home);
   if (hasLegacyDir) await rename(legacyDir, currentDir);
+  await removeAdoptTemps(home);
   const changed = await rewriteLegacyState(home);
   if (await pathExists(legacyDir)) await rmdir(legacyDir);
   return hasLegacyDir || hasLegacyJournal || changed;

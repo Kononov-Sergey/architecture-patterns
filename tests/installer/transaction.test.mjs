@@ -477,6 +477,58 @@ test('legacy receipt temporary file is cleaned after adoption', async (t) => {
   assert.deepEqual(await readdir(home), ['bin']);
 });
 
+test('interrupted adoption keeps the previous snapshot readable', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const snapshots = (await readdir(join(home, '.k-skills/state')))
+    .filter((name) => name.startsWith('snapshot.'));
+  const before = await readFile(join(home, '.k-skills/state', snapshots[0]));
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const open = fs.open;
+    fs.open = async (path, flags, mode) => {
+      if (String(path).includes('/snapshot.') && String(path).endsWith('.ks-kit-adopt.tmp')) {
+        process.kill(process.pid, 'SIGKILL');
+      }
+      return open(path, flags, mode);
+    };
+    syncBuiltinESMExports();
+    const { adoptLegacyHome } = await import(${JSON.stringify(new URL('../../installer/state.mjs', import.meta.url).href)});
+    await adoptLegacyHome(process.env.HOME);
+  `], { env: context.env, encoding: 'utf8', timeout: 10000 });
+  assert.equal(child.signal, 'SIGKILL', child.stderr);
+  const moved = join(home, '.ks-kit/state', snapshots[0]);
+  assert.deepEqual(await readFile(moved), before);
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries[0].source, 'ks-kit-bundled');
+  assert.equal(await rollbackAvailable(context, receipt), true);
+});
+
+test('legacy workspace named .k-skills keeps its root after adoption', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'ks-kit-test-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  await mkdir(join(home, 'bin'));
+  await writeFile(join(home, 'bin', 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+  const workspace = join(home, 'project', '.k-skills');
+  await mkdir(workspace, { recursive: true });
+  const env = { ...process.env, HOME: home, PATH: join(home, 'bin') + ':' + process.env.PATH };
+  const clients = await discoverClients(env, [{ client: 'codex', scope: 'workspace', root: workspace }]);
+  const release = await loadRelease();
+  const context = { home, clients, release, env };
+  const selection = [{ client: 'codex', scope: 'workspace', id: 'babysit-pr' }];
+  const prepared = await prepareSelection(release, ['babysit-pr']);
+  await applyPlan(context, await buildPlan({ ...context, action: 'install', receipt: null, prepared, selection }),
+    prepared, () => {});
+  await relocateToLegacyHome(home);
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries[0].root, workspace);
+  assert.equal(receipt.entries[0].source, 'ks-kit-bundled');
+  assert.equal((await stat(join(workspace, '.agents/skills/babysit-pr/scripts/pr-wait'))).mode & 0o7777, 0o700);
+  assert.equal(await rollbackAvailable(context, receipt), true);
+});
+
 test('legacy snapshot temporary file is cleaned after adoption', async (t) => {
   const { context, home } = await fixture(t);
   crash(context, 'before-rename');
