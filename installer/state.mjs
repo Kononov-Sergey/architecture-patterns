@@ -349,7 +349,7 @@ async function ownedLegacyTemp(home, dir, name) {
       return false;
     }
     const journal = await readCanonical(journalPath, 64 << 20);
-    const receipt = await ownedReceiptFile(receiptPath) ? await readCanonical(receiptPath, 16 << 20) : null;
+    const receipt = await ownedCompletedReceipt(dirname(receiptPath)) ? await readCanonical(receiptPath, 16 << 20) : null;
     if (hashed[1] !== journal.txId && hashed[1] !== receipt?.txId && !(await pathExists(snapshotPath))) {
       return false;
     }
@@ -474,7 +474,7 @@ async function retargetStateTemps(home) {
   }
   const txIds = new Set();
   if (await ownedJournalFile(paths.journal)) txIds.add((await readCanonical(paths.journal, 64 << 20)).txId);
-  if (await ownedReceiptFile(paths.receipt)) txIds.add((await readCanonical(paths.receipt, 16 << 20)).txId);
+  if (await ownedCompletedReceipt(paths.state)) txIds.add((await readCanonical(paths.receipt, 16 << 20)).txId);
   if (!txIds.size) return;
   for (const dir of dirs) {
     if (!(await pathExists(dir))) continue;
@@ -513,7 +513,7 @@ async function assertLegacySnapshotHashes(home) {
     recorded.set(txId, previous);
   };
   const receiptPath = join(state, 'receipt.json');
-  if (await ownedReceiptFile(receiptPath)) {
+  if (await ownedCompletedReceipt(state)) {
     const receipt = await readCanonical(receiptPath, 16 << 20);
     remember(receipt.txId, receipt.snapshotHash, true);
   }
@@ -724,6 +724,13 @@ async function ownedReceiptFile(path) {
   }
 }
 
+async function ownedCompletedReceipt(dir) {
+  const receiptPath = join(dir, 'receipt.json');
+  if (!(await ownedReceiptFile(receiptPath))) return false;
+  const receipt = await readCanonical(receiptPath, 16 << 20);
+  return pathExists(join(dir, 'snapshot.' + receipt.txId + '.json'));
+}
+
 async function ownedSnapshotFile(path, name) {
   try {
     const value = parseStrictJson(await readFile(path), { canonical: true, maxBytes: 128 << 20 });
@@ -747,7 +754,7 @@ async function ownedSnapshotName(dir, name) {
 async function referencedSnapshotIds(home, dir) {
   const ids = new Set();
   const receiptPath = join(dir, 'receipt.json');
-  if (await ownedReceiptFile(receiptPath)) ids.add((await readCanonical(receiptPath, 16 << 20)).txId);
+  if (await ownedCompletedReceipt(dir)) ids.add((await readCanonical(receiptPath, 16 << 20)).txId);
   const journalPath = await ownedJournalFile(statePaths(home).journal) ? statePaths(home).journal :
     await ownedJournalFile(join(home, '.k-skills-journal.json')) ? join(home, '.k-skills-journal.json') : null;
   if (journalPath) {
@@ -766,7 +773,7 @@ async function installerSnapshotToRead(home, dir, name) {
 
 async function ownedLegacyState(home) {
   const state = join(home, '.k-skills/state');
-  if (await ownedReceiptFile(join(state, 'receipt.json'))) return true;
+  if (await ownedCompletedReceipt(state)) return true;
   if (!(await pathExists(state))) return false;
   for (const name of await readdir(state)) {
     if (await ownedSnapshotName(state, name)) return true;
@@ -784,7 +791,7 @@ async function ownedLegacyTemps(home) {
 }
 
 async function ownedStateName(home, dir, name) {
-  if (name === 'receipt.json') return ownedReceiptFile(join(dir, name));
+  if (name === 'receipt.json') return ownedCompletedReceipt(dir);
   if (new RegExp(`^snapshot\\.${legacyUuid}\\.json$`).test(name)) {
     return ownedSnapshotFile(join(dir, name), name);
   }
@@ -934,10 +941,10 @@ async function moveIfPresent(from, to) {
 
 async function adoptionRoots(home, selectedRoots = []) {
   const current = statePaths(home);
-  const receiptPath = await ownedReceiptFile(current.receipt) ? current.receipt : join(home, '.k-skills/state/receipt.json');
+  const receiptPath = await ownedCompletedReceipt(current.state) ? current.receipt : join(home, '.k-skills/state/receipt.json');
   const journalPath = await ownedJournalFile(current.journal) ? current.journal : join(home, '.k-skills-journal.json');
   const receipts = [];
-  if (await ownedReceiptFile(receiptPath)) receipts.push(await readCanonical(receiptPath, 16 << 20));
+  if (await ownedCompletedReceipt(dirname(receiptPath))) receipts.push(await readCanonical(receiptPath, 16 << 20));
   if (await ownedJournalFile(journalPath)) {
     const journal = await readCanonical(journalPath, 64 << 20);
     receipts.push(journal.before, journal.after);
@@ -967,7 +974,7 @@ async function hasLegacyInstall(home) {
   if (await pathExists(join(home, '.k-skills-journal.json')) &&
     !(await readableCanonical(join(home, '.k-skills-journal.json'), 64 << 20))) return true;
   const state = join(home, '.k-skills/state');
-  if (await ownedReceiptFile(join(state, 'receipt.json'))) return true;
+  if (await ownedCompletedReceipt(state)) return true;
   if (await pathExists(state)) {
     for (const name of await readdir(state)) {
       if (await ownedSnapshotName(state, name)) return true;
@@ -1023,9 +1030,9 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
   const roots = await adoptionRoots(home, selectedRoots);
   const legacyInstall = await hasLegacyInstall(home);
   const ownedTemplates = new Set();
-  for (const receipt of [await ownedReceiptFile(join(legacyState, 'receipt.json')) ?
+  for (const receipt of [await ownedCompletedReceipt(legacyState) ?
     await readCanonical(join(legacyState, 'receipt.json'), 16 << 20) : null,
-    await ownedReceiptFile(statePaths(home).receipt) ? await readCanonical(statePaths(home).receipt, 16 << 20) : null]) {
+    await ownedCompletedReceipt(statePaths(home).state) ? await readCanonical(statePaths(home).receipt, 16 << 20) : null]) {
     for (const entry of receipt?.entries ?? []) {
       for (const file of entry.files ?? []) {
         const match = /^\.k(?:s-kit|-skills)\/templates\/([^/]+)/.exec(file.relativePath ?? '');

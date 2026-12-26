@@ -1510,6 +1510,18 @@ test('verify leaves a personal current journal file in place', async (t) => {
   assert.equal(await readFile(personal, 'utf8'), '{"note":"personal current journal"}\n');
 });
 
+test('verify leaves a shaped receipt without a matching snapshot in place', async (t) => {
+  const { context, home } = await fixture(t);
+  await mkdir(join(home, '.k-skills/state'), { recursive: true, mode: 0o700 });
+  const personal = join(home, '.k-skills/state/receipt.json');
+  const body = '{"entries":[],"schema":1,"snapshotHash":"' + 'a'.repeat(64) +
+    '","txId":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}\n';
+  await writeFile(personal, body);
+  await readReceipt(context);
+  assert.equal(await readFile(personal, 'utf8'), body);
+  await assert.rejects(stat(join(home, '.ks-kit')), { code: 'ENOENT' });
+});
+
 test('adoption leaves a personal snapshot adopt temporary file in HOME/.k-skills/state', async (t) => {
   const { context, home, prepared, plan } = await fixture(t);
   await applyPlan(context, await plan('install', null), prepared, () => {});
