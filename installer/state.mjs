@@ -415,7 +415,8 @@ function legacyServicePath(home, path) {
   const currentHome = join(home, '.ks-kit');
   const legacyHome = join(home, '.k-skills');
   let next = path;
-  if (next === currentHome || next === join(currentHome, 'state') || next.startsWith(join(currentHome, 'state') + '/') ||
+  if (next === join(home, '.ks-kit-journal.json')) next = join(home, '.k-skills-journal.json');
+  else if (next === currentHome || next === join(currentHome, 'state') || next.startsWith(join(currentHome, 'state') + '/') ||
     next === join(currentHome, 'templates') || next.startsWith(join(currentHome, 'templates') + '/')) {
     next = legacyHome + next.slice(currentHome.length);
   }

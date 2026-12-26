@@ -419,6 +419,9 @@ async function relocateToLegacyHome(home) {
         join(home, '.ks-kit/state/receipt.json') :
         join(home, '.ks-kit/state/snapshot.' + hashed[1] + '.json');
       next = '.k-skills-journal.' + hashed[1] + '.' + digest(current.replace('/.ks-kit/', '/.k-skills/')).slice(0, 20) + '.tmp';
+    } else if (hashed) {
+      next = '.k-skills-journal.' + hashed[1] + '.' +
+        digest(join(home, '.k-skills-journal.json')).slice(0, 20) + '.tmp';
     }
     await rewriteName(path, join(path.slice(0, path.lastIndexOf('/')), next));
   }
@@ -872,6 +875,21 @@ test('verify leaves an unrelated hashed journal temporary file in an empty HOME'
   await readReceipt(context);
   assert.equal(await readFile(hashed, 'utf8'), 'b');
   assert.equal(await readFile(adopt, 'utf8'), 'a');
+});
+
+test('legacy journal hashed temporary file is cleaned after adoption recovery', async (t) => {
+  const { context, home } = await fixture(t);
+  crash(context, 'before-rename', 'install', '.ks-kit-journal.json');
+  await relocateToLegacyHome(home);
+  const hashed = (await readdir(home)).find((name) =>
+    /^\.k-skills-journal\.[a-f0-9-]{36}\.[a-f0-9]{20}\.tmp$/.test(name));
+  assert.ok(hashed);
+  assert.equal(hashed.endsWith(digest(join(home, '.k-skills-journal.json')).slice(0, 20) + '.tmp'), true);
+  const recovery = await readRecovery(context);
+  assert.ok(recovery);
+  await recover(context, recovery);
+  assert.equal(await hasJournal(home), false);
+  assert.deepEqual(await readdir(home), ['bin']);
 });
 
 test('interrupted adoption can resume after the journal rewrite', async (t) => {
