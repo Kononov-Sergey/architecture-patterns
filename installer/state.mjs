@@ -315,10 +315,16 @@ async function ownedLegacyTemp(home, dir, name) {
   const hashed = legacyHashedTemp.exec(name);
   if (hashed) {
     const paths = statePaths(home);
+    const journalPath = await pathExists(paths.journal) ? paths.journal : join(home, '.k-skills-journal.json');
+    const receiptPath = await pathExists(paths.receipt) ? paths.receipt : join(home, '.k-skills/state/receipt.json');
+    const snapshotPath = await pathExists(paths.snapshot(hashed[1])) ? paths.snapshot(hashed[1]) :
+      join(home, '.k-skills/state/snapshot.' + hashed[1] + '.json');
+    if (!(await pathExists(journalPath) || await pathExists(receiptPath) || await pathExists(snapshotPath))) {
+      return false;
+    }
     const candidates = [paths.journal, paths.receipt, paths.snapshot(hashed[1]),
       join(home, '.k-skills-journal.json'), join(home, '.k-skills/state/receipt.json'),
       join(home, '.k-skills/state/snapshot.' + hashed[1] + '.json')];
-    const journalPath = await pathExists(paths.journal) ? paths.journal : join(home, '.k-skills-journal.json');
     if (await pathExists(journalPath)) {
       const journal = await readCanonical(journalPath, 64 << 20);
       for (const operation of journal.operations ?? []) {
@@ -502,9 +508,15 @@ async function assertLegacySnapshotHashes(home) {
   }
 }
 
+async function adoptionPendingPath(home) {
+  return join(statePaths(home).state, 'adopt.pending');
+}
+
 async function rewriteLegacyState(home) {
   const paths = statePaths(home);
   let changed = false;
+  const pending = await adoptionPendingPath(home);
+  const resume = await pathExists(pending);
   if (await pathExists(paths.state)) {
     await renameLegacyTemps(home, paths.state);
     await assertLegacySnapshotHashes(home);
@@ -529,6 +541,7 @@ async function rewriteLegacyState(home) {
       next.affectedDirs = recomputeAffectedDirs(home, next);
       await writeCanonical(snapshotPath, next);
       changed = true;
+      if (!(await pathExists(pending))) await writeCanonical(pending, { schema: 1 });
     }
     if (await pathExists(paths.receipt)) {
       const receipt = await readCanonical(paths.receipt, 16 << 20);
@@ -570,9 +583,10 @@ async function rewriteLegacyState(home) {
       for (const operation of journal.operations) await renameLegacyTemps(home, dirname(operation.path));
     }
   }
-  if (changed) await refreshReceiptHashes(home);
+  if (changed || resume) await refreshReceiptHashes(home);
   await retargetStateTemps(home);
-  return changed;
+  if (await pathExists(pending)) await unlink(pending);
+  return changed || resume;
 }
 
 async function ensureDir(path) {
@@ -618,6 +632,35 @@ async function adoptionRoots(home, selectedRoots = []) {
   return [...new Set([...receiptRoots(...receipts), ...selectedRoots])];
 }
 
+async function installerCreatedKitHome(home) {
+  const owned = new Set([join(home, '.ks-kit'), join(home, '.k-skills')]);
+  const owns = (dirs) => (dirs ?? []).some((dir) => owned.has(dir));
+  const journalPath = await pathExists(statePaths(home).journal) ? statePaths(home).journal :
+    join(home, '.k-skills-journal.json');
+  if (await pathExists(journalPath) && owns((await readCanonical(journalPath, 64 << 20)).createdServiceDirs)) {
+    return true;
+  }
+  const state = await adoptionStateDir(home);
+  if (!state) return false;
+  for (const name of await readdir(state)) {
+    if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+    if (owns((await readCanonical(join(state, name), 128 << 20)).createdServiceDirs)) return true;
+  }
+  return false;
+}
+
+async function hasLegacyInstall(home) {
+  if (await pathExists(join(home, '.k-skills-journal.json'))) return true;
+  const state = join(home, '.k-skills/state');
+  if (await pathExists(join(state, 'receipt.json'))) return true;
+  if (await pathExists(state)) {
+    for (const name of await readdir(state)) {
+      if (name.startsWith('snapshot.') && name.endsWith('.json')) return true;
+    }
+  }
+  return currentRecordsStillLegacy(home);
+}
+
 async function currentRecordsStillLegacy(home) {
   const current = statePaths(home);
   if (await pathExists(current.receipt) &&
@@ -652,9 +695,10 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
   const currentState = join(currentDir, 'state');
   const currentTemplates = join(currentDir, 'templates');
   const roots = await adoptionRoots(home, selectedRoots);
-  const moveTemplates = await pathExists(legacyTemplates) && !workspaceOccupies(home, roots, legacyTemplates) &&
-    (await pathExists(legacyState) || hasLegacyJournal || await currentRecordsStillLegacy(home));
-  if (await pathExists(legacyState)) {
+  const legacyInstall = await hasLegacyInstall(home);
+  const moveTemplates = legacyInstall && await pathExists(legacyTemplates) &&
+    !workspaceOccupies(home, roots, legacyTemplates);
+  if (legacyInstall && await pathExists(legacyState)) {
     requireThat(!(await pathExists(currentState)) &&
       (!(await pathExists(currentDir)) || await interruptedServiceDir(currentDir)),
     'Найдены одновременно ~/.k-skills и ~/.ks-kit');
@@ -662,14 +706,14 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
   if (moveTemplates) {
     requireThat(!(await pathExists(currentTemplates)), 'Найдены одновременно ~/.k-skills и ~/.ks-kit');
   }
-  if (await pathExists(legacyState) || moveTemplates || hasLegacyJournal) await assertLegacySnapshotHashes(home);
+  if (legacyInstall) await assertLegacySnapshotHashes(home);
   if (hasLegacyJournal) await rename(legacyJournal, currentJournal);
   await renameLegacyTemps(home, home);
-  const movedState = await moveIfPresent(legacyState, currentState);
+  const movedState = legacyInstall ? await moveIfPresent(legacyState, currentState) : false;
   const movedTemplates = moveTemplates ? await moveIfPresent(legacyTemplates, currentTemplates) : false;
-  await removeAdoptTemps(home);
+  if (legacyInstall || await pathExists(join(currentState, 'adopt.pending'))) await removeAdoptTemps(home);
   const changed = await rewriteLegacyState(home);
-  if (movedState || movedTemplates) await removeEmptyDir(legacyDir);
+  if ((movedState || movedTemplates) && await installerCreatedKitHome(home)) await removeEmptyDir(legacyDir);
   return hasLegacyJournal || movedState || movedTemplates || changed;
 }
 

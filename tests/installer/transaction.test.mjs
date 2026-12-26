@@ -473,6 +473,99 @@ test('legacy interrupted journal is visible and recoverable after adoption', asy
   await assert.rejects(stat(script), { code: 'ENOENT' });
 });
 
+test('legacy service-dir interruption removes the installer-created empty .k-skills directory', async (t) => {
+  const { context, home } = await fixture(t);
+  crash(context, 'service-dir');
+  await relocateToLegacyHome(home);
+  const recovery = await readRecovery(context);
+  assert.ok(recovery);
+  await recover(context, recovery);
+  assert.equal(await hasJournal(home), false);
+  assert.deepEqual(await readdir(home), ['bin']);
+});
+
+test('native service-dir recovery leaves an unrelated empty .k-skills directory', async (t) => {
+  const { context, home } = await fixture(t);
+  await mkdir(join(home, '.k-skills'), { mode: 0o700 });
+  crash(context, 'service-dir');
+  const recovery = await readRecovery(context);
+  assert.ok(recovery);
+  await recover(context, recovery);
+  assert.equal(await hasJournal(home), false);
+  assert.equal((await stat(join(home, '.k-skills'))).isDirectory(), true);
+  assert.deepEqual((await readdir(home)).sort(), ['.k-skills', 'bin']);
+});
+
+async function markLegacyHomePreexisting(home) {
+  const drop = new Set([join(home, '.k-skills'), join(home, '.ks-kit')]);
+  const strip = (dirs) => (dirs ?? []).filter((dir) => !drop.has(dir));
+  const hashes = new Map();
+  const state = join(home, '.k-skills/state');
+  try {
+    for (const name of await readdir(state)) {
+      if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+      const path = join(state, name);
+      const snapshot = parseStrictJson(await readFile(path), { canonical: true });
+      snapshot.createdServiceDirs = strip(snapshot.createdServiceDirs);
+      snapshot.affectedDirs = [...new Set(snapshot.affectedDirs.filter((dir) => !drop.has(dir)))]
+        .sort((a, b) => a.length - b.length || a.localeCompare(b));
+      await writeFile(path, encode(snapshot), { mode: 0o600 });
+      hashes.set(snapshot.txId, digest(encode(snapshot)));
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  try {
+    const receiptPath = join(state, 'receipt.json');
+    const receipt = parseStrictJson(await readFile(receiptPath), { canonical: true });
+    if (hashes.has(receipt.txId)) receipt.snapshotHash = hashes.get(receipt.txId);
+    await writeFile(receiptPath, encode(receipt), { mode: 0o600 });
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  try {
+    const journalPath = join(home, '.k-skills-journal.json');
+    const journal = parseStrictJson(await readFile(journalPath), { canonical: true });
+    journal.createdServiceDirs = strip(journal.createdServiceDirs);
+    journal.affectedDirs = [...new Set(journal.affectedDirs.filter((dir) => !drop.has(dir)))]
+      .sort((a, b) => a.length - b.length || a.localeCompare(b));
+    if (journal.before) journal.before.snapshotHash = hashes.get(journal.before.txId) ?? journal.before.snapshotHash;
+    if (hashes.has(journal.txId)) {
+      journal.snapshotHash = hashes.get(journal.txId);
+      if (journal.after) journal.after.snapshotHash = journal.snapshotHash;
+    }
+    await writeFile(journalPath, encode(journal), { mode: 0o600 });
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+test('adoption keeps a pre-existing HOME/.k-skills directory after moving installer state', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await mkdir(join(home, '.k-skills'), { mode: 0o700 });
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  await markLegacyHomePreexisting(home);
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries[0].source, 'ks-kit-bundled');
+  assert.equal((await stat(join(home, '.k-skills'))).isDirectory(), true);
+  assert.equal((await stat(join(home, '.ks-kit/state/receipt.json'))).isFile(), true);
+});
+
+test('legacy recovery keeps a pre-existing HOME/.k-skills directory and removes adoption leftovers', async (t) => {
+  const { context, home } = await fixture(t);
+  await mkdir(join(home, '.k-skills'), { mode: 0o700 });
+  crash(context, 'applied-file');
+  await relocateToLegacyHome(home);
+  await markLegacyHomePreexisting(home);
+  const recovery = await readRecovery(context);
+  assert.ok(recovery);
+  await recover(context, recovery);
+  assert.equal(await hasJournal(home), false);
+  assert.equal((await stat(join(home, '.k-skills'))).isDirectory(), true);
+  assert.deepEqual((await readdir(home)).sort(), ['.k-skills', 'bin']);
+});
+
 test('legacy interrupted reinstall is recoverable after adoption', async (t) => {
   const { context, home, prepared, plan, script } = await fixture(t);
   await applyPlan(context, await plan('install', null), prepared, () => {});
@@ -755,6 +848,56 @@ test('legacy snapshot temporary file is cleaned after adoption', async (t) => {
   await recover(context, recovery);
   assert.equal(await hasJournal(home), false);
   assert.deepEqual(await readdir(home), ['bin']);
+});
+
+test('verify leaves unowned HOME/.k-skills state and templates in place', async (t) => {
+  const { context, home } = await fixture(t);
+  await mkdir(join(home, '.k-skills/state'), { recursive: true, mode: 0o700 });
+  await mkdir(join(home, '.k-skills/templates'), { mode: 0o700 });
+  await writeFile(join(home, '.k-skills/state/essay.txt'), 'user files');
+  await writeFile(join(home, '.k-skills/templates/notes.txt'), 'user template');
+  await readReceipt(context);
+  assert.equal(await readFile(join(home, '.k-skills/state/essay.txt'), 'utf8'), 'user files');
+  assert.equal(await readFile(join(home, '.k-skills/templates/notes.txt'), 'utf8'), 'user template');
+  await assert.rejects(stat(join(home, '.ks-kit/state/essay.txt')), { code: 'ENOENT' });
+});
+
+test('verify leaves an unrelated hashed journal temporary file in an empty HOME', async (t) => {
+  const { context, home } = await fixture(t);
+  const hashed = join(home, '.k-skills-journal.12345678-1234-1234-1234-123456789abc.' +
+    digest(join(home, '.k-skills-journal.json')).slice(0, 20) + '.tmp');
+  const adopt = join(home, '.ks-kit-journal.json.ks-kit-adopt.tmp');
+  await writeFile(hashed, 'b');
+  await writeFile(adopt, 'a');
+  await readReceipt(context);
+  assert.equal(await readFile(hashed, 'utf8'), 'b');
+  assert.equal(await readFile(adopt, 'utf8'), 'a');
+});
+
+test('interrupted adoption can resume after the journal rewrite', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  crash(context, 'applied-file', 'reinstall');
+  await relocateToLegacyHome(home);
+  const stop = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const rename = fs.rename;
+    fs.rename = async (from, to) => {
+      const result = await rename(from, to);
+      if (String(from).endsWith('/.ks-kit-journal.json.ks-kit-adopt.tmp')) process.kill(process.pid, 'SIGKILL');
+      return result;
+    };
+    syncBuiltinESMExports();
+    const { adoptLegacyHome } = await import(${JSON.stringify(new URL('../../installer/state.mjs', import.meta.url).href)});
+    await adoptLegacyHome(process.env.HOME);
+  `], { env: context.env, encoding: 'utf8', timeout: 10000 });
+  assert.equal(stop.signal, 'SIGKILL', stop.stderr);
+  const recovery = await readRecovery(context);
+  assert.ok(recovery);
+  await recover(context, recovery);
+  assert.equal(await hasJournal(home), false);
+  assert.equal((await readReceipt(context)).entries[0].source, 'ks-kit-bundled');
 });
 
 test('EXDEV at replacement preserves the previous committed snapshot', async (t) => {

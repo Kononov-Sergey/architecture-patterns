@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { chmodSync, constants, lstatSync, mkdirSync } from 'node:fs';
-import { link, lstat, open, rename, rmdir, unlink } from 'node:fs/promises';
+import { link, lstat, open, readdir, rename, rmdir, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { checkLocal, currentFile, pairKey, sameFile, validateEntries, validateFileState } from './plan.mjs';
 import { fields, fileLimit, hashPattern } from './release.mjs';
@@ -256,6 +256,26 @@ async function removeOwnDir(path, home) {
   await syncDir(dirname(path));
 }
 
+async function removeLegacyInterruptedHome(home, journal) {
+  if (!(journal.createdServiceDirs ?? []).includes(join(home, '.ks-kit'))) return;
+  if (await inspectPathChain(join(home, '.ks-kit'), home, { directory: true })) return;
+  const legacy = join(home, '.k-skills');
+  if (!(await inspectPathChain(legacy, home, { directory: true }))) return;
+  if ((await readdir(legacy)).length) return;
+  await removeOwnDir(legacy, home);
+}
+
+async function removeAdoptionServiceParent(home, journal) {
+  const current = join(home, '.ks-kit');
+  const created = journal.createdServiceDirs ?? [];
+  if (created.includes(current) || !created.includes(join(current, 'state'))) return;
+  if (!(await inspectPathChain(join(home, '.k-skills'), home, { directory: true }))) return;
+  if (await inspectPathChain(statePaths(home).receipt, home)) return;
+  if (!(await inspectPathChain(current, home, { directory: true }))) return;
+  if ((await readdir(current)).length) return;
+  await removeOwnDir(current, home);
+}
+
 async function createDir(path, { home }) {
   const existing = await inspectPathChain(path, home, { directory: true });
   if (existing) {
@@ -400,7 +420,9 @@ export async function recover(context, recovery) {
     await syncDir(home);
     await clearTemps(context, journal);
     await removeOwnFile(paths.snapshot(journal.txId), home);
+    await removeLegacyInterruptedHome(home, journal);
     for (const dir of order(journal.createdServiceDirs).reverse()) await removeOwnDir(dir, home);
+    await removeAdoptionServiceParent(home, journal);
   }
   await closeJournal(home, journal);
 }
