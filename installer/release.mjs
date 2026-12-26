@@ -51,7 +51,7 @@ export function compareVersions(a, b) {
 
 export function expectedMode(component, file, schema) {
   return schema === 2 && component.id === 'babysit-pr' && component.kind === 'skill' &&
-    component.source === 'ks-kit-bundled' && component.distribution === 'repack' &&
+    ['ks-kit-bundled', 'k-skills-bundled'].includes(component.source) && component.distribution === 'repack' &&
     component.sourceDir === 'skills/babysit-pr' && file.slot === 'skills' &&
     file.path === 'scripts/pr-wait' ? '0700' : '0600';
 }

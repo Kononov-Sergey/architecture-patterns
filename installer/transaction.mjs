@@ -4,7 +4,7 @@ import { link, lstat, open, rename, rmdir, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { checkLocal, currentFile, pairKey, sameFile, validateEntries, validateFileState } from './plan.mjs';
 import { fields, fileLimit, hashPattern } from './release.mjs';
-import { absolutePath, digest, encode, inspectPathChain, parseStrictJson, readOrdinary,
+import { absolutePath, adoptLegacyHome, digest, encode, inspectPathChain, parseStrictJson, readOrdinary,
   requireThat, statePaths, syncDir, syncExistingParent, within } from './state.mjs';
 
 const limits = { receipt: 16 << 20, journal: 64 << 20, snapshot: 128 << 20 };
@@ -73,6 +73,7 @@ async function checkReceipt(receipt, context) {
 
 export async function readReceipt(context) {
   const { home } = context;
+  await adoptLegacyHome(home);
   await checkServiceDirectories(context);
   const receipt = await readRecord(statePaths(home).receipt, home, limits.receipt);
   await checkReceipt(receipt, context);
@@ -90,6 +91,7 @@ async function checkServiceDirectories({ home, mountinfo }) {
 }
 
 async function journalInput(home) {
+  await adoptLegacyHome(home);
   const { journal } = statePaths(home);
   let stat;
   try {
@@ -119,6 +121,7 @@ async function journalInput(home) {
 }
 
 export async function hasJournal(home) {
+  await adoptLegacyHome(home);
   try {
     await lstat(statePaths(home).journal);
     return true;

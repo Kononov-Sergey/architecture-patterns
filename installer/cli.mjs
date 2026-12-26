@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { checkLocal, discoverClients, buildPlan, pairKey } from './plan.mjs';
 import { loadRelease, prepareSelection } from './release.mjs';
-import { Conflict, digest, encode, requireThat, rootIdentities, withLocks } from './state.mjs';
+import { Conflict, adoptLegacyHome, digest, encode, requireThat, rootIdentities, withLocks } from './state.mjs';
 import { applyPlan, hasJournal, planRollback, readReceipt, readRecovery, recover } from './transaction.mjs';
 import { verifyEntries, verifyInstallation } from './verify.mjs';
 import { choose, displayPlan, mainMenu, showTools } from './menu.mjs';
@@ -213,6 +213,7 @@ export async function main(argv = process.argv.slice(2), env = process.env,
     const home = env.HOME;
     const lockRoots = options.roots.map(({ root }) => root);
     for (const path of [home, ...lockRoots]) await checkLocal(path);
+    await adoptLegacyHome(home);
     const context = { home, clients, release, env, lockRoots };
     if (options.verify) return await diagnose(context, io);
     return await wizard(context, options, io);

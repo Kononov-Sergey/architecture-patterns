@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { buildPlan, discoverClients } from '../../installer/plan.mjs';
 import { loadRelease, prepareSelection } from '../../installer/release.mjs';
-import { encode, parseStrictJson, statePaths, withLocks } from '../../installer/state.mjs';
+import { digest, encode, parseStrictJson, statePaths, withLocks } from '../../installer/state.mjs';
 import { verifyEntries } from '../../installer/verify.mjs';
 import { applyPlan, hasJournal, planRollback, readReceipt, readRecovery, recover } from '../../installer/transaction.mjs';
 
@@ -334,6 +334,78 @@ test('created directories clear inherited setgid and remain rollbackable', async
   await applyPlan(context, rollback, rollback.prepared, () => {});
   assert.deepEqual(await readdir(agentDir), []);
   assert.equal((await stat(agentDir)).mode & 0o7777, 0o2700);
+});
+
+function asLegacy010(value) {
+  return JSON.parse(JSON.stringify(value)
+    .replaceAll('ks-kit-bundled', 'k-skills-bundled')
+    .replaceAll('/.ks-kit', '/.k-skills')
+    .replaceAll('.ks-kit/', '.k-skills/')
+    .replaceAll('.ks-kit-journal', '.k-skills-journal'));
+}
+
+async function relocateToLegacyHome(home) {
+  const paths = statePaths(home);
+  const receipt = parseStrictJson(await readFile(paths.receipt), { canonical: true });
+  const snapshotPath = paths.snapshot(receipt.txId);
+  const snapshot = parseStrictJson(await readFile(snapshotPath), { canonical: true });
+  const legacySnapshot = asLegacy010(snapshot);
+  const legacyReceipt = asLegacy010(receipt);
+  legacyReceipt.snapshotHash = digest(encode(legacySnapshot));
+  await writeFile(snapshotPath, encode(legacySnapshot), { mode: 0o600 });
+  await writeFile(paths.receipt, encode(legacyReceipt), { mode: 0o600 });
+  await rename(join(home, '.ks-kit'), join(home, '.k-skills'));
+}
+
+test('legacy 0.1.0 state is adopted before receipt reads and verification', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries[0].source, 'ks-kit-bundled');
+  assert.equal((await stat(join(home, '.ks-kit/state/receipt.json'))).isFile(), true);
+  await assert.rejects(stat(join(home, '.k-skills')), { code: 'ENOENT' });
+  const report = await verifyEntries(context, receipt.entries);
+  assert.deepEqual(report.problems, []);
+});
+
+test('legacy interrupted journal is visible and recoverable after adoption', async (t) => {
+  const { context, home, script } = await fixture(t);
+  crash(context, 'applied-file');
+  const rewriteName = async (from, to) => {
+    try {
+      await rename(join(home, from), join(home, to));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  };
+  await rewriteName('.ks-kit-journal.json', '.k-skills-journal.json');
+  await rewriteName('.ks-kit', '.k-skills');
+  for (const name of await readdir(home)) {
+    if (name.startsWith('.ks-kit-journal.')) {
+      await rewriteName(name, name.replace('.ks-kit-journal.', '.k-skills-journal.'));
+    }
+  }
+  const journalPath = join(home, '.k-skills-journal.json');
+  const journal = parseStrictJson(await readFile(journalPath), { canonical: true });
+  const snapshotPath = join(home, '.k-skills/state/snapshot.' + journal.txId + '.json');
+  try {
+    const snapshot = asLegacy010(parseStrictJson(await readFile(snapshotPath), { canonical: true }));
+    await writeFile(snapshotPath, encode(snapshot), { mode: 0o600 });
+    journal.snapshotHash = digest(encode(snapshot));
+    if (journal.after) journal.after.snapshotHash = journal.snapshotHash;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const legacyJournal = asLegacy010(journal);
+  assert.equal(legacyJournal.createdServiceDirs.some((dir) => dir.endsWith('/.k-skills')), true);
+  await writeFile(journalPath, encode(legacyJournal), { mode: 0o600 });
+  assert.equal(await hasJournal(home), true);
+  const recovery = await readRecovery(context);
+  assert.ok(recovery);
+  await recover(context, recovery);
+  assert.equal(await hasJournal(home), false);
+  await assert.rejects(stat(script), { code: 'ENOENT' });
 });
 
 test('EXDEV at replacement preserves the previous committed snapshot', async (t) => {

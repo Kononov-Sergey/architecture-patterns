@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open } from 'node:fs/promises';
-import { dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
+import { lstat, open, readdir, readFile, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 
 export const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export const encode = (value) => Buffer.from(JSON.stringify(value) + '\n');
@@ -156,6 +156,157 @@ export function statePaths(home) {
     journal: resolve(home, '.ks-kit-journal.json'),
     snapshot: (id) => resolve(state, 'snapshot.' + id + '.json'),
   };
+}
+
+async function pathExists(path) {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+function translateLegacyPath(path) {
+  return path.replace(/\/\.k-skills(?=\/|$)/g, '/.ks-kit').replaceAll('.k-skills-journal', '.ks-kit-journal');
+}
+
+function translateLegacyEntry(entry) {
+  return {
+    ...entry,
+    source: entry.source === 'k-skills-bundled' ? 'ks-kit-bundled' : entry.source,
+    files: entry.files.map((file) => ({
+      ...file,
+      relativePath: file.relativePath.startsWith('.k-skills/') ?
+        '.ks-kit/' + file.relativePath.slice('.k-skills/'.length) : file.relativePath,
+    })),
+  };
+}
+
+function translateLegacyReceipt(receipt) {
+  return receipt && { ...receipt, entries: receipt.entries.map(translateLegacyEntry) };
+}
+
+function translateLegacyDirs(paths) {
+  return paths.map(translateLegacyPath);
+}
+
+async function readCanonical(path, maxBytes) {
+  return parseStrictJson(await readFile(path), { canonical: true, maxBytes });
+}
+
+async function writeCanonical(path, value) {
+  await writeFile(path, encode(value), { mode: 0o600 });
+}
+
+function hasLegacyMarkers(value) {
+  const text = JSON.stringify(value && typeof value === 'object' ? { ...value, blobs: undefined } : value);
+  return text.includes('k-skills-bundled') || text.includes('/.k-skills') || text.includes('.k-skills/');
+}
+
+async function detachJournalTwin(home, journalPath) {
+  const stat = await lstat(journalPath);
+  if (stat.nlink !== 2) return;
+  for (const name of await readdir(home)) {
+    if (!name.startsWith('.ks-kit-journal.') || !name.endsWith('.tmp')) continue;
+    const twin = join(home, name);
+    const other = await lstat(twin);
+    if (other.ino === stat.ino && other.dev === stat.dev) {
+      await unlink(twin);
+      return;
+    }
+  }
+}
+
+async function renameLegacyTemps(dir) {
+  if (!(await pathExists(dir))) return;
+  for (const name of await readdir(dir)) {
+    if (name.startsWith('.k-skills-journal.')) {
+      await rename(join(dir, name), join(dir, name.replace('.k-skills-journal.', '.ks-kit-journal.')));
+    }
+  }
+}
+
+async function rewriteLegacyState(home) {
+  const paths = statePaths(home);
+  let changed = false;
+  if (await pathExists(paths.state)) {
+    await renameLegacyTemps(paths.state);
+    for (const name of await readdir(paths.state)) {
+      if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+      const snapshotPath = join(paths.state, name);
+      const snapshot = await readCanonical(snapshotPath, 128 << 20);
+      if (!hasLegacyMarkers(snapshot)) continue;
+      const next = {
+        ...snapshot,
+        before: translateLegacyReceipt(snapshot.before),
+        after: snapshot.after.map(translateLegacyEntry),
+        operations: snapshot.operations.map((operation) => ({ ...operation, path: translateLegacyPath(operation.path) })),
+        createdServiceDirs: translateLegacyDirs(snapshot.createdServiceDirs),
+        createdTargetDirs: translateLegacyDirs(snapshot.createdTargetDirs),
+        removedTargetDirs: translateLegacyDirs(snapshot.removedTargetDirs),
+        affectedDirs: translateLegacyDirs(snapshot.affectedDirs),
+      };
+      await writeCanonical(snapshotPath, next);
+      changed = true;
+    }
+    if (await pathExists(paths.receipt)) {
+      const receipt = await readCanonical(paths.receipt, 16 << 20);
+      if (hasLegacyMarkers(receipt) || changed) {
+        const next = translateLegacyReceipt(receipt);
+        const snapshot = await readCanonical(paths.snapshot(next.txId), 128 << 20);
+        next.snapshotHash = digest(encode(snapshot));
+        await writeCanonical(paths.receipt, next);
+        changed = true;
+      }
+    }
+  }
+  if (await pathExists(paths.journal)) {
+    const journal = await readCanonical(paths.journal, 64 << 20);
+    if (hasLegacyMarkers(journal) || changed) {
+      await detachJournalTwin(home, paths.journal);
+      const next = {
+        ...journal,
+        before: translateLegacyReceipt(journal.before),
+        after: translateLegacyReceipt(journal.after),
+        operations: journal.operations.map((operation) => ({ ...operation, path: translateLegacyPath(operation.path) })),
+        createdServiceDirs: translateLegacyDirs(journal.createdServiceDirs),
+        createdTargetDirs: translateLegacyDirs(journal.createdTargetDirs),
+        removedTargetDirs: translateLegacyDirs(journal.removedTargetDirs),
+        affectedDirs: translateLegacyDirs(journal.affectedDirs),
+      };
+      if (await pathExists(paths.snapshot(next.txId))) {
+        next.snapshotHash = digest(encode(await readCanonical(paths.snapshot(next.txId), 128 << 20)));
+        if (next.after) next.after.snapshotHash = next.snapshotHash;
+      }
+      await writeCanonical(paths.journal, next);
+      for (const operation of next.operations) await renameLegacyTemps(dirname(operation.path));
+      changed = true;
+    } else {
+      for (const operation of journal.operations) await renameLegacyTemps(dirname(operation.path));
+    }
+  }
+  return changed;
+}
+
+export async function adoptLegacyHome(home) {
+  const legacyDir = join(home, '.k-skills');
+  const currentDir = join(home, '.ks-kit');
+  const legacyJournal = join(home, '.k-skills-journal.json');
+  const currentJournal = join(home, '.ks-kit-journal.json');
+  const hasLegacyDir = await pathExists(legacyDir);
+  const hasCurrentDir = await pathExists(currentDir);
+  const hasLegacyJournal = await pathExists(legacyJournal);
+  const hasCurrentJournal = await pathExists(currentJournal);
+  requireThat(!(hasLegacyDir && hasCurrentDir), 'Найдены одновременно ~/.k-skills и ~/.ks-kit');
+  requireThat(!(hasLegacyJournal && hasCurrentJournal), 'Найдены одновременно старый и новый журнал ks-kit');
+  if (hasLegacyJournal) await rename(legacyJournal, currentJournal);
+  await renameLegacyTemps(home);
+  if (hasLegacyDir) await rename(legacyDir, currentDir);
+  const changed = await rewriteLegacyState(home);
+  if (await pathExists(legacyDir)) await rmdir(legacyDir);
+  return hasLegacyDir || hasLegacyJournal || changed;
 }
 
 export async function syncDir(path) {
