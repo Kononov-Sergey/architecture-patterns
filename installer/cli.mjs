@@ -81,7 +81,7 @@ async function wizard(context, options, io) {
   };
   const confirm = async (text) => requireThat((await ask(text + ' [y/N] '))?.toLowerCase() === 'y', 'Отменено');
   try {
-    const interrupted = await hasJournal(context.home);
+    const interrupted = await hasJournal(context.home, context.lockRoots);
     const receipt = interrupted ? null : await readReceipt(context);
     const choice = await mainMenu(context, options, receipt, interrupted, ask, write);
     if (choice === 'exit') return 0;
@@ -106,7 +106,7 @@ async function wizard(context, options, io) {
       write('Восстановление завершено.');
       return 0;
     }
-    requireThat(!await hasJournal(context.home), 'Сначала завершите прерванную операцию');
+    requireThat(!await hasJournal(context.home, context.lockRoots), 'Сначала завершите прерванную операцию');
     const selection = action === 'rollback' ? [] : await choose(choice, context, receipt, ask, write);
     const makePlan = async (prior, prepared) => action === 'rollback' ? planRollback(context, prior) :
       buildPlan({ ...context, action, selection, receipt: prior, prepared });
@@ -153,7 +153,7 @@ async function wizard(context, options, io) {
       }
       write('Проверяем состояние перед записью…');
       const current = await withLocks(context.home, context.lockRoots, 'exclusive', async (lockedRoots) => {
-        requireThat(!await hasJournal(context.home), 'Сначала завершите прерванную операцию');
+        requireThat(!await hasJournal(context.home, context.lockRoots), 'Сначала завершите прерванную операцию');
         context.clients = await discoverClients(context.env, options.roots);
         const recomputed = await makePlan(await readReceipt(context), prepared);
         if (planHash(recomputed) !== planHash(plan) || digest(encode(lockedRoots)) !== digest(encode(roots))) {
@@ -214,7 +214,7 @@ export async function main(argv = process.argv.slice(2), env = process.env,
     const lockRoots = options.roots.map(({ root }) => root);
     for (const path of [home, ...lockRoots]) await checkLocal(path);
     await withLocks(home, lockRoots, 'exclusive', async () => {
-      await adoptLegacyHome(home);
+      await adoptLegacyHome(home, lockRoots);
     });
     const context = { home, clients, release, env, lockRoots };
     if (options.verify) return await diagnose(context, io);

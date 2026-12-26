@@ -71,9 +71,13 @@ async function checkReceipt(receipt, context) {
   await validateEntries(receipt.entries, context.clients, context.release);
 }
 
+function adoptionRoots(context) {
+  return (context.clients ?? []).map(({ root }) => root).filter((root) => root && root !== context.home);
+}
+
 export async function readReceipt(context) {
   const { home } = context;
-  await adoptLegacyHome(home);
+  await adoptLegacyHome(home, adoptionRoots(context));
   await checkServiceDirectories(context);
   const receipt = await readRecord(statePaths(home).receipt, home, limits.receipt);
   await checkReceipt(receipt, context);
@@ -90,8 +94,8 @@ async function checkServiceDirectories({ home, mountinfo }) {
   }
 }
 
-async function journalInput(home) {
-  await adoptLegacyHome(home);
+async function journalInput(home, roots = []) {
+  await adoptLegacyHome(home, roots);
   const { journal } = statePaths(home);
   let stat;
   try {
@@ -120,8 +124,8 @@ async function journalInput(home) {
   }
 }
 
-export async function hasJournal(home) {
-  await adoptLegacyHome(home);
+export async function hasJournal(home, roots = []) {
+  await adoptLegacyHome(home, roots);
   try {
     await lstat(statePaths(home).journal);
     return true;
@@ -338,7 +342,7 @@ async function classify(context, journal) {
 }
 
 export async function readRecovery(context) {
-  const input = await journalInput(context.home);
+  const input = await journalInput(context.home, adoptionRoots(context));
   if (!input) return null;
   await checkJournal(input.value, context);
   const committed = await classify(context, input.value);
@@ -436,7 +440,7 @@ async function buildSnapshot(context, plan, txId) {
 export async function applyPlan(context, plan, prepared, verify) {
   const { home, hook = () => {} } = context;
   const paths = statePaths(home);
-  requireThat(!await hasJournal(home), 'Recover the active journal first');
+  requireThat(!await hasJournal(home, adoptionRoots(context)), 'Recover the active journal first');
   requireThat(hash(await readReceipt(context)) === hash(plan.before), 'Receipt changed');
   const txId = randomUUID();
   const snapshot = await buildSnapshot(context, plan, txId);

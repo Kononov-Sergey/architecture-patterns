@@ -643,6 +643,67 @@ test('failed legacy hash check leaves the 0.1.0 journal in place', async (t) => 
   assert.equal((await stat(join(home, '.k-skills/state', 'snapshot.' + journal.txId + '.json'))).isFile(), true);
 });
 
+test('interrupted adoption can resume after the receipt rewrite', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  crash(context, 'applied-file', 'reinstall');
+  await relocateToLegacyHome(home);
+  const stop = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const open = fs.open;
+    fs.open = async (path, flags, mode) => {
+      if (String(path).endsWith('/.ks-kit-journal.json.ks-kit-adopt.tmp')) process.kill(process.pid, 'SIGKILL');
+      return open(path, flags, mode);
+    };
+    syncBuiltinESMExports();
+    const { adoptLegacyHome } = await import(${JSON.stringify(new URL('../../installer/state.mjs', import.meta.url).href)});
+    await adoptLegacyHome(process.env.HOME);
+  `], { env: context.env, encoding: 'utf8', timeout: 10000 });
+  assert.equal(stop.signal, 'SIGKILL', stop.stderr);
+  const recovery = await readRecovery(context);
+  assert.ok(recovery);
+  await recover(context, recovery);
+  assert.equal(await hasJournal(home), false);
+  assert.equal((await readReceipt(context)).entries[0].source, 'ks-kit-bundled');
+});
+
+test('native verify leaves an unrelated HOME/.k-skills/templates tree in place', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  const notes = join(home, '.k-skills/templates/notes');
+  await mkdir(join(home, '.k-skills/templates'), { recursive: true, mode: 0o700 });
+  await writeFile(notes, 'unrelated');
+  await readReceipt(context);
+  assert.equal(await readFile(notes, 'utf8'), 'unrelated');
+});
+
+test('adoption keeps an explicitly selected workspace at HOME/.k-skills/templates', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const workspace = join(home, '.k-skills/templates');
+  await mkdir(workspace, { recursive: true, mode: 0o700 });
+  await writeFile(join(workspace, 'project.txt'), 'project');
+  const { adoptLegacyHome } = await import('../../installer/state.mjs');
+  await adoptLegacyHome(home, [workspace]);
+  assert.equal(await readFile(join(workspace, 'project.txt'), 'utf8'), 'project');
+  await assert.rejects(stat(join(home, '.ks-kit/templates/project.txt')), { code: 'ENOENT' });
+});
+
+test('verify leaves unrelated journal-looking HOME files and an empty .k-skills directory', async (t) => {
+  const { context, home } = await fixture(t);
+  const dashed = join(home, '.k-skills-journal.------------------------------------.tmp');
+  const shaped = join(home, '.k-skills-journal.12345678-1234-1234-1234-123456789abc.tmp');
+  await writeFile(dashed, 'notes');
+  await writeFile(shaped, 'unrelated');
+  await mkdir(join(home, '.k-skills'), { mode: 0o700 });
+  await readReceipt(context);
+  assert.equal(await readFile(dashed, 'utf8'), 'notes');
+  assert.equal(await readFile(shaped, 'utf8'), 'unrelated');
+  assert.equal((await stat(join(home, '.k-skills'))).isDirectory(), true);
+});
+
 test('legacy workspace at HOME/.k-skills/templates stays in place after adoption', async (t) => {
   const { context, home, workspace } = await workspaceFixture(t, join('.k-skills', 'templates'));
   await relocateToLegacyHome(home);
