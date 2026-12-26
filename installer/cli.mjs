@@ -45,8 +45,10 @@ function outputReport(report, io) {
 
 async function diagnose(context, io, toolsShown = false) {
   if (!toolsShown) await showTools(context, (value) => io.stdout.write(value + '\n'));
-  return withLocks(context.home, context.lockRoots, 'shared',
-    async () => outputReport(await verifyInstallation(context), io));
+  return withLocks(context.home, context.lockRoots, 'exclusive', async () => {
+    await adoptLegacyHome(context.home, context.lockRoots);
+    return outputReport(await verifyInstallation(context), io);
+  });
 }
 
 function changedPairs(plan) {
@@ -81,8 +83,10 @@ async function wizard(context, options, io) {
   };
   const confirm = async (text) => requireThat((await ask(text + ' [y/N] '))?.toLowerCase() === 'y', 'Отменено');
   try {
-    const interrupted = await hasJournal(context.home, context.lockRoots);
-    const receipt = interrupted ? null : await readReceipt(context);
+    const interrupted = await withLocks(context.home, context.lockRoots, 'exclusive',
+      async () => hasJournal(context.home, context.lockRoots));
+    const receipt = interrupted ? null : await withLocks(context.home, context.lockRoots, 'exclusive',
+      async () => readReceipt(context));
     const choice = await mainMenu(context, options, receipt, interrupted, ask, write);
     if (choice === 'exit') return 0;
     const action = choice === 'full' || choice === 'custom' ?

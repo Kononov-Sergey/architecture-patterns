@@ -4,9 +4,9 @@ import { link, lstat, open, readdir, rename, rmdir, unlink } from 'node:fs/promi
 import { dirname, join } from 'node:path';
 import { checkLocal, currentFile, pairKey, sameFile, validateEntries, validateFileState } from './plan.mjs';
 import { fields, fileLimit, hashPattern } from './release.mjs';
-import { absolutePath, adoptLegacyHome, digest, encode, finishAdoption, inspectPathChain, ownedAdoptionPending,
-  parseStrictJson, preexistingCurrentHome, readOrdinary, requireThat, statePaths, syncDir, syncExistingParent,
-  within } from './state.mjs';
+import { absolutePath, adoptLegacyHome, adoptionCreatedKitHome, digest, encode, finishAdoption, inspectPathChain,
+  ownedAdoptionPending, parseStrictJson, preexistingCurrentHome, readOrdinary, requireThat, statePaths, syncDir,
+  syncExistingParent, within } from './state.mjs';
 
 const limits = { receipt: 16 << 20, journal: 64 << 20, snapshot: 128 << 20 };
 const txPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -263,9 +263,13 @@ async function adoptionPending(home) {
 
 async function removeLegacyInterruptedHome(home, journal) {
   if (!(await adoptionPending(home))) return;
+  const legacy = join(home, '.k-skills');
+  if (await adoptionCreatedKitHome(home) && await inspectPathChain(legacy, home, { directory: true }) &&
+    (await readdir(legacy)).length === 0) {
+    await removeOwnDir(legacy, home);
+  }
   if (!(journal.createdServiceDirs ?? []).includes(join(home, '.ks-kit'))) return;
   if (await inspectPathChain(join(home, '.ks-kit'), home, { directory: true })) return;
-  const legacy = join(home, '.k-skills');
   if (!(await inspectPathChain(legacy, home, { directory: true }))) return;
   if ((await readdir(legacy)).length) return;
   await removeOwnDir(legacy, home);

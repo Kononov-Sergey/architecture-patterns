@@ -233,7 +233,17 @@ async function readCanonical(path, maxBytes) {
 
 async function writeCanonical(path, value) {
   const temp = path + '.ks-kit-adopt.tmp';
-  const file = await open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC |
+  if (await pathExists(temp)) {
+    let owned = false;
+    try {
+      owned = ownedAdoptTemp(temp, parseStrictJson(await readFile(temp), { canonical: true, maxBytes: 128 << 20 }));
+    } catch (error) {
+      if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
+    }
+    requireThat(owned, 'Unrecognized temporary file: ' + temp);
+    await unlink(temp);
+  }
+  const file = await open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL |
     constants.O_NOFOLLOW, 0o600);
   try {
     await file.writeFile(encode(value));
@@ -459,16 +469,23 @@ async function retargetStateTemps(home) {
       if (match) candidates.add(paths.snapshot(match[1]));
     }
   }
+  const txIds = new Set();
+  if (await pathExists(paths.journal)) txIds.add((await readCanonical(paths.journal, 64 << 20)).txId);
+  if (await pathExists(paths.receipt)) txIds.add((await readCanonical(paths.receipt, 16 << 20)).txId);
+  if (!txIds.size) return;
   for (const dir of dirs) {
     if (!(await pathExists(dir))) continue;
     for (const name of await readdir(dir)) {
       const match = /^\.ks-kit-journal\.([a-f0-9-]{36})\.([a-f0-9]{20})\.tmp$/.exec(name);
-      if (!match) continue;
+      if (!match || !txIds.has(match[1])) continue;
       for (const current of candidates) {
         const legacy = legacyServicePath(home, current);
         if (digest(current).slice(0, 20) !== match[2] && digest(legacy).slice(0, 20) !== match[2]) continue;
         const next = join(dir, '.ks-kit-journal.' + match[1] + '.' + digest(current).slice(0, 20) + '.tmp');
-        if (join(dir, name) !== next) await rename(join(dir, name), next);
+        if (join(dir, name) !== next) {
+          requireThat(!(await pathExists(next)), 'Найдены одновременно старый и новый временный файл ks-kit');
+          await rename(join(dir, name), next);
+        }
         break;
       }
     }
@@ -562,8 +579,12 @@ async function readAdoptionPending(home) {
     if (!file) return null;
     const value = parseStrictJson(file.bytes, { maxBytes: 1024, canonical: true });
     const keys = Object.keys(value ?? {});
+    const allowed = new Set(['schema', 'txId', 'preexistingCurrent', 'createdKitHome', 'adopted']);
     if (value?.schema === 1 && adoptionTxPattern.test(value?.txId) &&
-      (keys.length === 2 || (keys.length === 3 && typeof value.preexistingCurrent === 'boolean'))) {
+      keys.every((key) => allowed.has(key)) && keys.includes('schema') && keys.includes('txId') &&
+      (value.preexistingCurrent === undefined || typeof value.preexistingCurrent === 'boolean') &&
+      (value.createdKitHome === undefined || typeof value.createdKitHome === 'boolean') &&
+      (value.adopted === undefined || typeof value.adopted === 'boolean')) {
       return value;
     }
     return null;
@@ -622,12 +643,18 @@ async function staleAdoptionHashes(home) {
 }
 
 async function adoptionRewriteStarted(home) {
-  if (!(await pathExists(statePaths(home).state)) || await ownedLegacyState(home)) {
-    return await pathExists(statePaths(home).journal) &&
-      hasLegacyMarkers(home, await readCanonical(statePaths(home).journal, 64 << 20));
+  if (await currentSnapshotsStillLegacy(home) || await currentRecordsStillLegacy(home) ||
+    await pathExists(join(home, '.k-skills-journal.json')) ||
+    (await pathExists(statePaths(home).journal) &&
+      hasLegacyMarkers(home, await readCanonical(statePaths(home).journal, 64 << 20)))) {
+    return true;
   }
-  return await hasLegacyInstall(home) || await currentSnapshotsStillLegacy(home) ||
-    await staleAdoptionHashes(home);
+  if (await adoptionPendingExists(home) && await ownedLegacyState(home) &&
+    await pathExists(statePaths(home).receipt)) {
+    return true;
+  }
+  const pending = await readAdoptionPending(home);
+  return (pending?.adopted === true || pending?.createdKitHome === true) && await staleAdoptionHashes(home);
 }
 
 async function adoptionResume(home) {
@@ -638,13 +665,18 @@ async function writeAdoptionPending(home) {
   if (await adoptionPendingExists(home) || await pathExists(adoptionPendingPath(home))) return;
   const txId = await currentAdoptionTxId(home);
   if (!txId) return;
-  const pending = { schema: 1, txId };
+  const pending = { schema: 1, txId, adopted: true };
   if (await pathExists(join(home, '.ks-kit'))) pending.preexistingCurrent = true;
+  if (await installerCreatedKitHome(home)) pending.createdKitHome = true;
   await writeCanonical(adoptionPendingPath(home), pending);
 }
 
 export async function preexistingCurrentHome(home) {
   return (await readAdoptionPending(home))?.preexistingCurrent === true;
+}
+
+export async function adoptionCreatedKitHome(home) {
+  return (await readAdoptionPending(home))?.createdKitHome === true;
 }
 
 async function ownedLegacyState(home) {
@@ -653,6 +685,15 @@ async function ownedLegacyState(home) {
   if (!(await pathExists(state))) return false;
   for (const name of await readdir(state)) {
     if (new RegExp(`^snapshot\\.${legacyUuid}\\.json$`).test(name)) return true;
+  }
+  return false;
+}
+
+async function ownedLegacyTemps(home) {
+  const state = join(home, '.k-skills/state');
+  if (!(await pathExists(state))) return false;
+  for (const name of await readdir(state)) {
+    if (await ownedLegacyTemp(home, state, name)) return true;
   }
   return false;
 }
@@ -861,6 +902,7 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
   if (await pathExists(currentReceipt) &&
     !hasLegacyMarkers(home, await readCanonical(currentReceipt, 16 << 20)) &&
     !(await adoptionPendingExists(home))) {
+    requireThat(!(await ownedLegacyState(home)), 'Найдены одновременно ~/.k-skills и ~/.ks-kit');
     return false;
   }
   const legacyDir = join(home, '.k-skills');
@@ -897,7 +939,7 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
     const journal = await readCanonical(currentJournal, 64 << 20);
     requireThat(hasLegacyMarkers(home, journal), 'Найдены одновременно ~/.k-skills и ~/.ks-kit');
   }
-  if (legacyInstall && await ownedLegacyState(home)) {
+  if (legacyInstall && await ownedLegacyState(home) && !(await adoptionPendingExists(home))) {
     requireThat(!(await pathExists(currentState)) &&
       (!(await pathExists(currentDir)) ||
         (await interruptedServiceDir(currentDir) && await adoptionPendingExists(home))),
@@ -910,13 +952,16 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
   if (legacyInstall) await writeAdoptionPending(home);
   if (hasLegacyJournal) await rename(legacyJournal, currentJournal);
   await renameLegacyTemps(home, home);
-  const movedState = legacyInstall ? await moveOwnedEntries(legacyState, currentState, ownedStateName) : false;
+  const movedState = legacyInstall && (await ownedLegacyState(home) || await ownedLegacyTemps(home)) ?
+    await moveOwnedEntries(legacyState, currentState, ownedStateName) : false;
   const movedTemplates = moveTemplates ?
     await moveOwnedEntries(legacyTemplates, currentTemplates, (name) => ownedTemplates.has(name)) : false;
   if (await adoptionPendingExists(home)) await removeAdoptTemps(home);
   const changed = await rewriteLegacyState(home);
   if (legacyInstall && await installerCreatedKitHome(home)) await removeEmptyDir(legacyDir);
-  if (!(await pathExists(currentJournal))) await finishAdoption(home);
+  if ((hasLegacyJournal || movedState || movedTemplates || changed) && !(await pathExists(currentJournal))) {
+    await finishAdoption(home);
+  }
   return hasLegacyJournal || movedState || movedTemplates || changed;
 }
 
