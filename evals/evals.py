@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local stdlib evaluator for KS Skills decision cases."""
+"""Local stdlib evaluator for ks-kit decision cases."""
 import argparse
 import errno
 import hashlib

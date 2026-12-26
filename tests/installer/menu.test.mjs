@@ -41,6 +41,7 @@ test('first Enter selects every skill for each detected client, subsequent Enter
   const all = await choose(action, context, null, ask, write);
   assert.equal(all.length, 92);
   assert.deepEqual(new Set(all.map((p) => p.client)), new Set(['codex', 'cursor']));
+  assert.ok(lines.some((line) => line.includes('┌─ ks-kit ' + context.release.manifest.release)));
   assert.ok(lines.some((line) => line.includes('Не найдены') && line.includes('Antigravity')));
   const receipt = { entries: all.slice(0, 2) };
   assert.equal(await mainMenu(context, {}, receipt, false, ask, write), 'update');

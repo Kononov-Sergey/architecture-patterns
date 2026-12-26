@@ -1,16 +1,16 @@
 {
   "schema": 2,
-  "release": "0.1.0",
+  "release": "0.1.1",
   "minNode": "20.19.0",
   "sources": [
     {
-      "id": "k-skills-bundled",
+      "id": "ks-kit-bundled",
       "owner": null,
       "license": null,
       "origin": null,
       "url": null,
       "revision": null,
-      "version": "0.1.0",
+      "version": "0.1.1",
       "bytes": null,
       "sha256": null,
       "update": "release-package",
@@ -67,8 +67,8 @@
     {
       "id": "architecture-patterns",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/architecture-patterns",
       "requires": [],
       "validator": "architecture-patterns",
@@ -715,8 +715,8 @@
     {
       "id": "babysit-pr",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/babysit-pr",
       "requires": [],
       "validator": null,
@@ -747,8 +747,8 @@
     {
       "id": "backend-arch-brief",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/backend-arch-brief",
       "requires": [],
       "validator": null,
@@ -772,8 +772,8 @@
     {
       "id": "catch-up",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/catch-up",
       "requires": [],
       "validator": null,
@@ -797,17 +797,17 @@
     {
       "id": "code-review-and-quality",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/code-review-and-quality",
       "requires": [
         {
           "id": "preferred-models",
-          "version": "0.1.0"
+          "version": "0.1.1"
         },
         {
           "id": "sol-loop",
-          "version": "0.1.0"
+          "version": "0.1.1"
         }
       ],
       "validator": null,
@@ -845,8 +845,8 @@
     {
       "id": "codebase-design",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/codebase-design",
       "requires": [],
       "validator": null,
@@ -891,8 +891,8 @@
     {
       "id": "diagnosing-bugs",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/diagnosing-bugs",
       "requires": [],
       "validator": null,
@@ -930,8 +930,8 @@
     {
       "id": "domain-modeling",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/domain-modeling",
       "requires": [],
       "validator": null,
@@ -976,8 +976,8 @@
     {
       "id": "file-pr",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/file-pr",
       "requires": [],
       "validator": null,
@@ -1001,8 +1001,8 @@
     {
       "id": "frontend-design",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/frontend-design",
       "requires": [],
       "validator": null,
@@ -1026,21 +1026,21 @@
     {
       "id": "full-prepare",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/full-prepare",
       "requires": [
         {
           "id": "preferred-models",
-          "version": "0.1.0"
+          "version": "0.1.1"
         },
         {
           "id": "ponytail",
-          "version": "0.1.0"
+          "version": "0.1.1"
         },
         {
           "id": "interview-me",
-          "version": "0.1.0"
+          "version": "0.1.1"
         }
       ],
       "validator": null,
@@ -1078,29 +1078,29 @@
     {
       "id": "full-send",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/full-send",
       "requires": [
         {
           "id": "preferred-models",
-          "version": "0.1.0"
+          "version": "0.1.1"
         },
         {
           "id": "ponytail",
-          "version": "0.1.0"
+          "version": "0.1.1"
         },
         {
           "id": "sol-loop",
-          "version": "0.1.0"
+          "version": "0.1.1"
         },
         {
           "id": "file-pr",
-          "version": "0.1.0"
+          "version": "0.1.1"
         },
         {
           "id": "babysit-pr",
-          "version": "0.1.0"
+          "version": "0.1.1"
         }
       ],
       "validator": null,
@@ -1131,13 +1131,13 @@
     {
       "id": "full-stop",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/full-stop",
       "requires": [
         {
           "id": "full-send",
-          "version": "0.1.0"
+          "version": "0.1.1"
         }
       ],
       "validator": null,
@@ -1168,8 +1168,8 @@
     {
       "id": "improve-codebase-architecture",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/improve-codebase-architecture",
       "requires": [],
       "validator": null,
@@ -1207,8 +1207,8 @@
     {
       "id": "incremental-implementation",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/incremental-implementation",
       "requires": [],
       "validator": null,
@@ -1232,8 +1232,8 @@
     {
       "id": "interview-me",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/interview-me",
       "requires": [],
       "validator": null,
@@ -1257,8 +1257,8 @@
     {
       "id": "leaving-pr-comments",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/leaving-pr-comments",
       "requires": [],
       "validator": null,
@@ -1289,8 +1289,8 @@
     {
       "id": "planning-and-task-breakdown",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/planning-and-task-breakdown",
       "requires": [],
       "validator": null,
@@ -1321,8 +1321,8 @@
     {
       "id": "ponytail-audit",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/ponytail-audit",
       "requires": [],
       "validator": null,
@@ -1346,8 +1346,8 @@
     {
       "id": "ponytail-debt",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/ponytail-debt",
       "requires": [],
       "validator": null,
@@ -1371,8 +1371,8 @@
     {
       "id": "ponytail-gain",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/ponytail-gain",
       "requires": [],
       "validator": null,
@@ -1396,8 +1396,8 @@
     {
       "id": "ponytail-help",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/ponytail-help",
       "requires": [],
       "validator": null,
@@ -1421,8 +1421,8 @@
     {
       "id": "ponytail-review",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/ponytail-review",
       "requires": [],
       "validator": null,
@@ -1446,8 +1446,8 @@
     {
       "id": "ponytail",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/ponytail",
       "requires": [],
       "validator": null,
@@ -1471,8 +1471,8 @@
     {
       "id": "preferred-models",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/preferred-models",
       "requires": [],
       "validator": null,
@@ -1496,8 +1496,8 @@
     {
       "id": "prisma-cli",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/prisma-cli",
       "requires": [],
       "validator": null,
@@ -1661,8 +1661,8 @@
     {
       "id": "prisma-client-api",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/prisma-client-api",
       "requires": [],
       "validator": null,
@@ -1742,8 +1742,8 @@
     {
       "id": "prototype",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/prototype",
       "requires": [],
       "validator": null,
@@ -1788,8 +1788,8 @@
     {
       "id": "retro",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/retro",
       "requires": [],
       "validator": null,
@@ -1820,8 +1820,8 @@
     {
       "id": "security-and-hardening",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/security-and-hardening",
       "requires": [],
       "validator": null,
@@ -1859,17 +1859,17 @@
     {
       "id": "sol-loop",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/sol-loop",
       "requires": [
         {
           "id": "preferred-models",
-          "version": "0.1.0"
+          "version": "0.1.1"
         },
         {
           "id": "ponytail-review",
-          "version": "0.1.0"
+          "version": "0.1.1"
         }
       ],
       "validator": null,
@@ -1893,8 +1893,8 @@
     {
       "id": "spec-driven-development",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/spec-driven-development",
       "requires": [],
       "validator": null,
@@ -1918,8 +1918,8 @@
     {
       "id": "supabase-postgres-best-practices",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/supabase-postgres-best-practices",
       "requires": [],
       "validator": null,
@@ -2188,8 +2188,8 @@
     {
       "id": "tanstack-form",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/tanstack-form",
       "requires": [],
       "validator": null,
@@ -2213,8 +2213,8 @@
     {
       "id": "tanstack-query",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/tanstack-query",
       "requires": [],
       "validator": null,
@@ -2245,8 +2245,8 @@
     {
       "id": "tanstack-router",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/tanstack-router",
       "requires": [],
       "validator": null,
@@ -2277,8 +2277,8 @@
     {
       "id": "teach",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/teach",
       "requires": [],
       "validator": null,
@@ -2337,8 +2337,8 @@
     {
       "id": "telegram-bot-builder",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/telegram-bot-builder",
       "requires": [],
       "validator": null,
@@ -2369,8 +2369,8 @@
     {
       "id": "test-driven-development",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/test-driven-development",
       "requires": [],
       "validator": null,
@@ -2401,21 +2401,21 @@
     {
       "id": "using-agent-skills",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/using-agent-skills",
       "requires": [
         {
           "id": "preferred-models",
-          "version": "0.1.0"
+          "version": "0.1.1"
         },
         {
           "id": "full-prepare",
-          "version": "0.1.0"
+          "version": "0.1.1"
         },
         {
           "id": "full-send",
-          "version": "0.1.0"
+          "version": "0.1.1"
         }
       ],
       "validator": null,
@@ -2439,8 +2439,8 @@
     {
       "id": "vitest",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/vitest",
       "requires": [],
       "validator": null,
@@ -2611,8 +2611,8 @@
     {
       "id": "writing-for-agents",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/writing-for-agents",
       "requires": [],
       "validator": null,
@@ -2650,8 +2650,8 @@
     {
       "id": "ww",
       "kind": "skill",
-      "version": "0.1.0",
-      "source": "k-skills-bundled",
+      "version": "0.1.1",
+      "source": "ks-kit-bundled",
       "sourceDir": "skills/ww",
       "requires": [],
       "validator": null,
@@ -2682,7 +2682,7 @@
     {
       "id": "obsidian-cli",
       "kind": "skill",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": "external-obsidian-cli",
       "sourceDir": "skills/obsidian-cli",
       "requires": [],
@@ -2707,7 +2707,7 @@
     {
       "id": "openrouter-models",
       "kind": "skill",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": "external-openrouter-models",
       "sourceDir": "skills/openrouter-models",
       "requires": [],
@@ -2788,7 +2788,7 @@
     {
       "id": "openrouter-typescript-sdk",
       "kind": "skill",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": "external-openrouter-typescript-sdk",
       "sourceDir": "skills/openrouter-typescript-sdk",
       "requires": [],

@@ -134,7 +134,7 @@ export async function verifyEntries(context, entries, affected) {
 }
 
 export async function verifyInstallation(context) {
-  if (await hasJournal(context.home)) return { notices: [], problems: ['Есть активный журнал. Запустите мастер для восстановления.'] };
+  if (await hasJournal(context.home, context.lockRoots)) return { notices: [], problems: ['Есть активный журнал. Запустите мастер для восстановления.'] };
   const receipt = await readReceipt(context);
   const report = await verifyEntries(context, receipt?.entries ?? []);
   try {

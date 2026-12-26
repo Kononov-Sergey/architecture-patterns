@@ -103,10 +103,10 @@ class Terminal:
 class Archives(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        temp = tempfile.TemporaryDirectory(prefix="k-skills-acceptance-")
+        temp = tempfile.TemporaryDirectory(prefix="ks-kit-acceptance-")
         cls.addClassCleanup(temp.cleanup)
         cls.work = Path(temp.name)
-        cache = Path(os.environ["K_SKILLS_TEST_CACHE"]).resolve()
+        cache = Path(os.environ["KS_KIT_TEST_CACHE"]).resolve()
         source = cls.work / "next-source"
         source.mkdir()
         for directory in ("installer", "release", "skills", "external", "validators"):
@@ -115,7 +115,7 @@ class Archives(unittest.TestCase):
         shutil.copyfile(build.ROOT / "LICENSE", source / "LICENSE")
         package_path = source / "release/package.json"
         package = json.loads(package_path.read_bytes())
-        package["version"] = "0.1.1"
+        package["version"] = "0.1.2"
         package_path.write_text(json.dumps(package))
         cls.originals = cls.work / "originals"
         obsidian = cls.originals / "obsidian-cli"
@@ -129,12 +129,12 @@ class Archives(unittest.TestCase):
         catalog = json.loads(catalog_path.read_bytes())
         manifest_path = source / "release/manifest.json"
         manifest = json.loads(manifest_path.read_bytes())
-        manifest["release"] = "0.1.1"
-        next(item for item in manifest["sources"] if item["id"] == "k-skills-bundled")["version"] = "0.1.1"
+        manifest["release"] = "0.1.2"
+        next(item for item in manifest["sources"] if item["id"] == "ks-kit-bundled")["version"] = "0.1.2"
         for item in manifest["components"]:
-            item["version"] = "0.1.1"
+            item["version"] = "0.1.2"
             for dep in item["requires"]:
-                dep["version"] = "0.1.1"
+                dep["version"] = "0.1.2"
         component = next(entry for entry in manifest["components"] if entry["id"] == "obsidian-cli")
         for file in component["files"]:
             body = (obsidian / file["path"]).read_bytes()
@@ -163,7 +163,7 @@ class Archives(unittest.TestCase):
         catalog_path.write_text(json.dumps(catalog))
         manifest_path.write_text(json.dumps(manifest))
         cls.archives = []
-        for project, version in ((build.ROOT, "0.1.0"), (source, "0.1.1")):
+        for project, version in ((build.ROOT, "0.1.1"), (source, "0.1.2")):
             out = cls.work / ("preview-" + version)
             with patch.object(build, "RELEASE_VERSION", version):
                 if project == source:
@@ -197,13 +197,13 @@ class Archives(unittest.TestCase):
         env["npm_config_update_notifier"] = "false"
 
         def command(archive, *args):
-            return ["npx", "--offline", "--yes", "--ignore-scripts", f"--package={archive}", "--", "k-skills", *args]
+            return ["npx", "--offline", "--yes", "--ignore-scripts", f"--package={archive}", "--", "ks-kit", *args]
 
         def run(archive, *args):
             return subprocess.run(command(archive, *args), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                   capture_output=True, text=True, timeout=20, preexec_fn=deny_ip_sockets)
 
-        receipt = home / ".k-skills/state/receipt.json"
+        receipt = home / ".ks-kit/state/receipt.json"
         previous_id = None
 
         def observe(committed=False):
@@ -227,7 +227,7 @@ class Archives(unittest.TestCase):
         def wizard(archive, action, patterns=(), consent=True, downgrade=False, noop=False,
                    arguments=(), after_confirmation=None):
             with Terminal(command(archive, *arguments), env, cwd) as terminal:
-                terminal.expect(r"KS Skills \d+\.\d+\.\d+")
+                terminal.expect(r"ks-kit \d+\.\d+\.\d+")
                 terminal.expect("Действие:")
                 if action in (3, 5, 7):
                     terminal.send("4")
@@ -285,11 +285,11 @@ class Archives(unittest.TestCase):
         self.assertEqual(receipt.read_bytes(), current_receipt)
         wizard(v3, 2, choice)
         installed = {entry["id"]: entry["release"] for entry in json.loads(receipt.read_bytes())["entries"]}
-        self.assertEqual(installed, {"babysit-pr": "0.1.1", "architecture-patterns": "0.1.0"})
+        self.assertEqual(installed, {"babysit-pr": "0.1.2", "architecture-patterns": "0.1.1"})
         wizard(v2, 2, choice, downgrade=True)
         wizard(v2, 7)
         installed = {entry["id"]: entry["release"] for entry in json.loads(receipt.read_bytes())["entries"]}
-        self.assertEqual(installed, {"babysit-pr": "0.1.1", "architecture-patterns": "0.1.0"})
+        self.assertEqual(installed, {"babysit-pr": "0.1.2", "architecture-patterns": "0.1.1"})
         script.unlink()
         self.assertEqual(run(v3, "verify").returncode, 1)
         wizard(v3, 5, choice)
@@ -322,11 +322,11 @@ class Archives(unittest.TestCase):
             self.assertEqual(run(v3, "verify").returncode, 0)
 
         wizard(v2, 1, ("antigravity / user / using-agent-skills",))
-        check_workflow("0.1.0")
-        wizard(v3, 2, ("antigravity / user / preferred-models",))
         check_workflow("0.1.1")
+        wizard(v3, 2, ("antigravity / user / preferred-models",))
+        check_workflow("0.1.2")
         wizard(v3, 7)
-        check_workflow("0.1.0")
+        check_workflow("0.1.1")
 
         workspace = home / "workspace"
         workspace.mkdir()
@@ -374,7 +374,7 @@ await withLocks(home, [root], 'exclusive', async () => {
                                      cwd=self.unpacked, env=env, capture_output=True,
                                      preexec_fn=deny_ip_sockets, timeout=15)
         self.assertEqual(interrupted.returncode, -9, interrupted.stderr)
-        active = home / ".k-skills-journal.json"
+        active = home / ".ks-kit-journal.json"
         self.assertTrue(active.exists())
         self.assertTrue(workspace_script.exists())
         with Terminal(command(v3), env, cwd) as terminal:
@@ -425,9 +425,9 @@ await withLocks(home, [root], 'exclusive', async () => {
         env = build.isolated_env(home, self.work / "all-cache")
         env["PATH"] = str(bin_dir) + ":" + env["PATH"]
         env["npm_config_update_notifier"] = "false"
-        command = ["npx", "--offline", "--yes", "--ignore-scripts", f"--package={self.archives[1]}", "--", "k-skills"]
+        command = ["npx", "--offline", "--yes", "--ignore-scripts", f"--package={self.archives[1]}", "--", "ks-kit"]
         local = [*command, "--local-external", str(self.originals)]
-        receipt = home / ".k-skills/state/receipt.json"
+        receipt = home / ".ks-kit/state/receipt.json"
         with Terminal(command, env, self.work) as terminal:
             terminal.expect("Установить полный набор · 46")
             terminal.expect("Действие:")

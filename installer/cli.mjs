@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { checkLocal, discoverClients, buildPlan, pairKey } from './plan.mjs';
 import { loadRelease, prepareSelection } from './release.mjs';
-import { Conflict, digest, encode, requireThat, rootIdentities, withLocks } from './state.mjs';
+import { Conflict, adoptLegacyHome, digest, encode, requireThat, rootIdentities, withLocks } from './state.mjs';
 import { applyPlan, hasJournal, planRollback, readReceipt, readRecovery, recover } from './transaction.mjs';
 import { verifyEntries, verifyInstallation } from './verify.mjs';
 import { choose, displayPlan, mainMenu, showTools } from './menu.mjs';
@@ -45,8 +45,10 @@ function outputReport(report, io) {
 
 async function diagnose(context, io, toolsShown = false) {
   if (!toolsShown) await showTools(context, (value) => io.stdout.write(value + '\n'));
-  return withLocks(context.home, context.lockRoots, 'shared',
-    async () => outputReport(await verifyInstallation(context), io));
+  return withLocks(context.home, context.lockRoots, 'exclusive', async () => {
+    await adoptLegacyHome(context.home, context.lockRoots);
+    return outputReport(await verifyInstallation(context), io);
+  });
 }
 
 function changedPairs(plan) {
@@ -81,16 +83,22 @@ async function wizard(context, options, io) {
   };
   const confirm = async (text) => requireThat((await ask(text + ' [y/N] '))?.toLowerCase() === 'y', 'Отменено');
   try {
-    const interrupted = await hasJournal(context.home);
-    const receipt = interrupted ? null : await readReceipt(context);
+    const interrupted = await withLocks(context.home, context.lockRoots, 'exclusive',
+      async () => hasJournal(context.home, context.lockRoots));
+    const receipt = interrupted ? null : await withLocks(context.home, context.lockRoots, 'exclusive',
+      async () => readReceipt(context));
     const choice = await mainMenu(context, options, receipt, interrupted, ask, write);
     if (choice === 'exit') return 0;
     const action = choice === 'full' || choice === 'custom' ?
       (receipt?.entries.length ? 'update' : 'install') : choice;
     if (action === 'verify') return diagnose(context, io, true);
     if (action === 'recover') {
-      const roots = await rootIdentities(context.home, context.lockRoots);
-      const displayed = await readRecovery(context);
+      const displayedState = await withLocks(context.home, context.lockRoots, 'exclusive', async () => ({
+        roots: await rootIdentities(context.home, context.lockRoots),
+        recovery: await readRecovery(context),
+      }));
+      const roots = displayedState.roots;
+      const displayed = displayedState.recovery;
       if (!displayed) {
         write('Активного журнала нет.');
         return 0;
@@ -106,7 +114,9 @@ async function wizard(context, options, io) {
       write('Восстановление завершено.');
       return 0;
     }
-    requireThat(!await hasJournal(context.home), 'Сначала завершите прерванную операцию');
+    await withLocks(context.home, context.lockRoots, 'exclusive', async () => {
+      requireThat(!await hasJournal(context.home, context.lockRoots), 'Сначала завершите прерванную операцию');
+    });
     const selection = action === 'rollback' ? [] : await choose(choice, context, receipt, ask, write);
     const makePlan = async (prior, prepared) => action === 'rollback' ? planRollback(context, prior) :
       buildPlan({ ...context, action, selection, receipt: prior, prepared });
@@ -153,7 +163,7 @@ async function wizard(context, options, io) {
       }
       write('Проверяем состояние перед записью…');
       const current = await withLocks(context.home, context.lockRoots, 'exclusive', async (lockedRoots) => {
-        requireThat(!await hasJournal(context.home), 'Сначала завершите прерванную операцию');
+        requireThat(!await hasJournal(context.home, context.lockRoots), 'Сначала завершите прерванную операцию');
         context.clients = await discoverClients(context.env, options.roots);
         const recomputed = await makePlan(await readReceipt(context), prepared);
         if (planHash(recomputed) !== planHash(plan) || digest(encode(lockedRoots)) !== digest(encode(roots))) {
@@ -213,6 +223,9 @@ export async function main(argv = process.argv.slice(2), env = process.env,
     const home = env.HOME;
     const lockRoots = options.roots.map(({ root }) => root);
     for (const path of [home, ...lockRoots]) await checkLocal(path);
+    await withLocks(home, lockRoots, 'exclusive', async () => {
+      await adoptLegacyHome(home, lockRoots);
+    });
     const context = { home, clients, release, env, lockRoots };
     if (options.verify) return await diagnose(context, io);
     return await wizard(context, options, io);

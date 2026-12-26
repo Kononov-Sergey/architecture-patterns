@@ -51,7 +51,7 @@ export function compareVersions(a, b) {
 
 export function expectedMode(component, file, schema) {
   return schema === 2 && component.id === 'babysit-pr' && component.kind === 'skill' &&
-    component.source === 'k-skills-bundled' && component.distribution === 'repack' &&
+    ['ks-kit-bundled', 'k-skills-bundled'].includes(component.source) && component.distribution === 'repack' &&
     component.sourceDir === 'skills/babysit-pr' && file.slot === 'skills' &&
     file.path === 'scripts/pr-wait' ? '0700' : '0600';
 }
@@ -287,7 +287,7 @@ export async function prepareSelection(release, ids, inputs = {}) {
   const temporary = await realpath(tmpdir());
   requireThat(!within(release.root, temporary) && (!home || !within(home, temporary)),
     'External staging needs a temporary directory outside the package and HOME');
-  const stage = await mkdtemp(join(temporary, 'k-skills-'));
+  const stage = await mkdtemp(join(temporary, 'ks-kit-'));
   try {
     const destination = join(stage, 'outputs');
     const { prepareExternal } = await import(pathToFileURL(join(release.root, 'external/prepare.mjs')).href);

@@ -56,7 +56,7 @@ async function menu(items, ask, write, first = 0) {
 export async function mainMenu(context, options, receipt, interrupted, ask, write) {
   const installed = receipt?.entries.length ?? 0;
   for (;;) {
-    write('\n┌─ KS Skills ' + context.release.manifest.release + ' ───────────────────────────');
+    write('\n┌─ ks-kit ' + context.release.manifest.release + ' ───────────────────────────');
     const missing = await showTools(context, write);
     if (installed) {
       const counts = clientNames.map((id) => {

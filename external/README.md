@@ -3,7 +3,7 @@
 Из корня репозитория запустите команду с Python 3.10+ и доступом к raw.githubusercontent.com. Последний аргумент — новый каталог в существующей папке, за пределами репозитория.
 
 ```sh
-python3 external/prepare.py --download ../k-skills-external
+python3 external/prepare.py --download ../ks-kit-external
 ```
 
 Команда скачивает файлы по закреплённым ревизиям, сверяет размер и SHA-256 каждого файла и собирает три каталога. Она не устанавливает зависимости, не запускает загруженные скрипты и не меняет настройки клиентов. Это отдельная подготовка файлов до интеграции с установщиком. Ключи API и содержимое хранилища Obsidian не нужны.
@@ -23,7 +23,7 @@ python3 external/prepare.py --download ../k-skills-external
 Загрузка полного набора из Node.js CLI:
 
 ```sh
-node external/prepare.mjs --download ../k-skills-external
+node external/prepare.mjs --download ../ks-kit-external
 ```
 
 Модуль [prepare.mjs](prepare.mjs) требует Node.js 20.19.0+ и запускает общий

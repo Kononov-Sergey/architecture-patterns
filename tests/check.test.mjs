@@ -1155,7 +1155,7 @@ test('canonical and compatible representations stay aligned', (t) => {
   const compatibleReadme = read(path.join(compatTree.real, 'README.md'));
   const navigation = text => text.slice(text.indexOf('## 1. Карточки проблем'), text.indexOf('## Поиск через JSON'));
   assert.match(canonicalReadme, /^# Architecture Patterns/);
-  assert.match(compatibleReadme, /^# KS Skills/);
+  assert.match(compatibleReadme, /^# ks-kit/);
   assert.ok(navigation(canonicalReadme).length > 0);
   assert.equal(navigation(compatibleReadme), navigation(canonicalReadme));
 

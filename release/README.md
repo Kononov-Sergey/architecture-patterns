@@ -1,19 +1,19 @@
-# Сборка KS Skills 0.1.0
+# Сборка ks-kit 0.1.1
 
-Пакет `ks-kit@0.1.0` содержит Linux-мастер, манифест v2, 43 встроенных скилла и описания трёх внешних. Условия MIT для KS Skills указаны в [LICENSE](../LICENSE). Сторонние компоненты сохраняют собственные условия.
+Пакет `ks-kit@0.1.1` содержит Linux-мастер, манифест v2, 43 встроенных скилла и описания трёх внешних. Условия MIT для ks-kit указаны в [LICENSE](../LICENSE). Сторонние компоненты сохраняют собственные условия.
 
 ## Запуск
 
 Сверьте SHA-256 локального архива с доверенными метаданными, затем укажите абсолютный путь к нему.
 
 ```sh
-npx --offline --yes --ignore-scripts --package="$archive" -- k-skills
-npx --offline --yes --ignore-scripts --package="$archive" -- k-skills verify
+npx --offline --yes --ignore-scripts --package="$archive" -- ks-kit
+npx --offline --yes --ignore-scripts --package="$archive" -- ks-kit verify
 ```
 
 Нужны Node.js ≥20.19 и util-linux `flock`. Выбор, разрешение на загрузку внешних материалов и подтверждение записи проходят в мастере. Для внешних оригиналов на диске используйте `--local-external <каталог>`. Для рабочей области укажите `--workspace <клиент>=<абсолютный-путь>`. Для прежней раскладки Antigravity есть `--legacy-workspace antigravity=<абсолютный-путь>`. Рабочий корень должен существовать внутри HOME. Повторно указывайте рабочую область при обслуживании и проверке.
 
-Активный журнал находится в `$HOME/.k-skills-journal.json`, квитанция и последний снимок в `$HOME/.k-skills/state/`. При активном журнале выберите «Завершить прерванную операцию». Мастер координирует свои запуски на локальных файловых системах. Для сохранности данных держите один HOME на установку и избегайте сторонних записей во время операции.
+Активный журнал находится в `$HOME/.ks-kit-journal.json`, квитанция и последний снимок в `$HOME/.ks-kit/state/`. Состояние выпуска `0.1.0` из `$HOME/.k-skills/state`, пользовательских шаблонов `$HOME/.k-skills/templates` и `$HOME/.k-skills-journal.json` мастер переносит сам при первом чтении. Остальное содержимое `$HOME/.k-skills`, включая рабочие области, остаётся на месте. При активном журнале выберите «Завершить прерванную операцию». Мастер координирует свои запуски на локальных файловых системах. Для сохранности данных держите один HOME на установку и избегайте сторонних записей во время операции.
 
 ## Работа с мастером
 
@@ -50,10 +50,10 @@ python3 -B release/build.py --cache "$work/cache" --out "$work/release"
 
 ```sh
 python3 -B -m unittest discover -s tests/release -p test_manifest.py
-K_SKILLS_TEST_CACHE="$work/cache" \
+KS_KIT_TEST_CACHE="$work/cache" \
   python3 -B -m unittest discover -s tests/release -p test_pack.py
 unpacked="$(mktemp -d)"
-tar -xzf "$work/release/ks-kit-0.1.0.tgz" -C "$unpacked"
+tar -xzf "$work/release/ks-kit-0.1.1.tgz" -C "$unpacked"
 (cd "$unpacked/package" && node --no-global-search-paths validators/check.mjs)
 ```
 
@@ -62,7 +62,7 @@ tar -xzf "$work/release/ks-kit-0.1.0.tgz" -C "$unpacked"
 Сквозной прогон установщика использует Linux PTY и `libseccomp.so.2`, чтобы запретить IP-сокеты при запуске обоих архивов. Запускайте его с тем же подготовленным кешем.
 
 ```sh
-K_SKILLS_TEST_CACHE="$work/cache" python3 -B -m unittest discover -s tests/installer -p acceptance.py
+KS_KIT_TEST_CACHE="$work/cache" python3 -B -m unittest discover -s tests/installer -p acceptance.py
 ```
 
 ## Контракт выпуска

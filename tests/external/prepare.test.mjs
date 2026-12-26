@@ -19,7 +19,7 @@ const revision = 'a'.repeat(40);
 const spec = { source: 'original.md', bytes: original.length, sha256: hash(original) };
 
 async function temporary(t) {
-  const root = await mkdtemp(join(tmpdir(), 'k-skills-test-'));
+  const root = await mkdtemp(join(tmpdir(), 'ks-kit-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   return root;
 }

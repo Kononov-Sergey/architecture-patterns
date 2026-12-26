@@ -42,10 +42,12 @@ export async function discoverClients(env, roots) {
     for (const item of roots.filter((root) => root.client === client)) {
       requireThat(absolutePath(item.root) && item.root !== home && within(home, item.root),
         'Workspace must be a strict subdirectory of HOME: ' + item.root);
-      for (const reserved of [join(home, '.k-skills/state'), join(home, '.k-skills-journal.json')]) {
+      for (const reserved of [join(home, '.ks-kit/state'), join(home, '.ks-kit-journal.json'),
+        join(home, '.k-skills/state'), join(home, '.k-skills-journal.json')]) {
         requireThat(!within(reserved, item.root) && !within(item.root, reserved), 'Reserved workspace: ' + item.root);
       }
-      requireThat(!relative(home, item.root).startsWith('.k-skills-journal'), 'Reserved workspace: ' + item.root);
+      requireThat(!relative(home, item.root).startsWith('.ks-kit-journal') &&
+        !relative(home, item.root).startsWith('.k-skills-journal'), 'Reserved workspace: ' + item.root);
       const info = await inspectPathChain(item.root, home, { directory: true });
       requireThat(info?.uid === process.getuid(), 'Untrusted workspace: ' + item.root);
       clients.push({ ...item, executable });

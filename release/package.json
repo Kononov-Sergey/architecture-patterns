@@ -1,6 +1,6 @@
 {
   "name": "ks-kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "type": "module",
   "os": [
@@ -78,11 +78,11 @@
     "markdown-it"
   ],
   "bin": {
-    "k-skills": "installer/cli.mjs"
+    "ks-kit": "installer/cli.mjs"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Kononov-Sergey/k-skills.git"
+    "url": "git+https://github.com/Kononov-Sergey/ks-kit.git"
   }
 }

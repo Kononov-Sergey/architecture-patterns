@@ -115,7 +115,7 @@ async function resolveTarget(client, { root, skillDirectory }, component, file) 
     return { ...target, relativePath: null, fileState: 'blocked', issues: [{ code: 'invalid-path' }] };
   }
   const directory = file.slot === 'skills' ? skillDirectory :
-    file.slot === 'templates' ? join('.k-skills/templates', client) : null;
+    file.slot === 'templates' ? join('.ks-kit/templates', client) : null;
   if (directory === null) {
     return { ...target, relativePath: null, fileState: 'blocked', issues: [{ code: 'unsupported-slot' }] };
   }
