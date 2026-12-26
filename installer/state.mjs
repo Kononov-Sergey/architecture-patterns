@@ -235,6 +235,103 @@ async function renameLegacyTemps(dir) {
   }
 }
 
+async function snapshotHashes(home) {
+  const paths = statePaths(home);
+  const hashes = new Map();
+  if (!(await pathExists(paths.state))) return hashes;
+  for (const name of await readdir(paths.state)) {
+    if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+    hashes.set(name.slice('snapshot.'.length, -'.json'.length),
+      digest(await readFile(join(paths.state, name))));
+  }
+  return hashes;
+}
+
+async function refreshReceiptHashes(home) {
+  const paths = statePaths(home);
+  for (let pass = 0; pass < 100; pass++) {
+    let changed = false;
+    const hashes = await snapshotHashes(home);
+    if (await pathExists(paths.state)) {
+      for (const name of await readdir(paths.state)) {
+        if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+        const snapshotPath = join(paths.state, name);
+        const snapshot = await readCanonical(snapshotPath, 128 << 20);
+        const previous = snapshot.before && hashes.get(snapshot.before.txId);
+        if (!previous || previous === snapshot.before.snapshotHash) continue;
+        snapshot.before.snapshotHash = previous;
+        await writeCanonical(snapshotPath, snapshot);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  const hashes = await snapshotHashes(home);
+  if (await pathExists(paths.receipt)) {
+    const receipt = await readCanonical(paths.receipt, 16 << 20);
+    if (hashes.has(receipt.txId) && receipt.snapshotHash !== hashes.get(receipt.txId)) {
+      receipt.snapshotHash = hashes.get(receipt.txId);
+      await writeCanonical(paths.receipt, receipt);
+    }
+  }
+  if (await pathExists(paths.journal)) {
+    const journal = await readCanonical(paths.journal, 64 << 20);
+    let changed = false;
+    if (journal.before && hashes.has(journal.before.txId) &&
+      journal.before.snapshotHash !== hashes.get(journal.before.txId)) {
+      journal.before.snapshotHash = hashes.get(journal.before.txId);
+      changed = true;
+    }
+    if (hashes.has(journal.txId) && journal.snapshotHash !== hashes.get(journal.txId)) {
+      journal.snapshotHash = hashes.get(journal.txId);
+      if (journal.after) journal.after.snapshotHash = journal.snapshotHash;
+      changed = true;
+    }
+    if (changed) await writeCanonical(paths.journal, journal);
+  }
+}
+
+function legacyServicePath(path) {
+  return path.replaceAll('/.ks-kit/', '/.k-skills/').replaceAll('.ks-kit-journal', '.k-skills-journal');
+}
+
+async function retargetStateTemps(home) {
+  const paths = statePaths(home);
+  const candidates = new Set([paths.receipt, paths.journal]);
+  const dirs = new Set([home, paths.state]);
+  if (await pathExists(paths.journal)) {
+    const journal = await readCanonical(paths.journal, 64 << 20);
+    candidates.add(paths.snapshot(journal.txId));
+    for (const operation of journal.operations) {
+      candidates.add(operation.path);
+      dirs.add(dirname(operation.path));
+    }
+  }
+  if (await pathExists(paths.state)) {
+    for (const name of await readdir(paths.state)) {
+      if (name.startsWith('snapshot.') && name.endsWith('.json')) {
+        candidates.add(join(paths.state, name));
+      }
+      const match = /^\.ks-kit-journal\.([a-f0-9-]{36})\.([a-f0-9]{20})\.tmp$/.exec(name);
+      if (match) candidates.add(paths.snapshot(match[1]));
+    }
+  }
+  for (const dir of dirs) {
+    if (!(await pathExists(dir))) continue;
+    for (const name of await readdir(dir)) {
+      const match = /^\.ks-kit-journal\.([a-f0-9-]{36})\.([a-f0-9]{20})\.tmp$/.exec(name);
+      if (!match) continue;
+      for (const current of candidates) {
+        const legacy = legacyServicePath(current);
+        if (digest(current).slice(0, 20) !== match[2] && digest(legacy).slice(0, 20) !== match[2]) continue;
+        const next = join(dir, '.ks-kit-journal.' + match[1] + '.' + digest(current).slice(0, 20) + '.tmp');
+        if (join(dir, name) !== next) await rename(join(dir, name), next);
+        break;
+      }
+    }
+  }
+}
+
 async function rewriteLegacyState(home) {
   const paths = statePaths(home);
   let changed = false;
@@ -296,6 +393,8 @@ async function rewriteLegacyState(home) {
       for (const operation of journal.operations) await renameLegacyTemps(dirname(operation.path));
     }
   }
+  if (await pathExists(paths.state) || await pathExists(paths.journal)) await refreshReceiptHashes(home);
+  await retargetStateTemps(home);
   return changed;
 }
 

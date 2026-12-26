@@ -213,7 +213,9 @@ export async function main(argv = process.argv.slice(2), env = process.env,
     const home = env.HOME;
     const lockRoots = options.roots.map(({ root }) => root);
     for (const path of [home, ...lockRoots]) await checkLocal(path);
-    await adoptLegacyHome(home);
+    await withLocks(home, lockRoots, 'exclusive', async () => {
+      await adoptLegacyHome(home);
+    });
     const context = { home, clients, release, env, lockRoots };
     if (options.verify) return await diagnose(context, io);
     return await wizard(context, options, io);
