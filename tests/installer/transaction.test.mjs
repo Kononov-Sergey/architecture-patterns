@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -423,8 +423,28 @@ async function relocateToLegacyHome(home) {
     await rewriteName(path, join(path.slice(0, path.lastIndexOf('/')), next));
   }
   await rewriteName(join(home, '.ks-kit-journal.json'), join(home, '.k-skills-journal.json'));
-  await rewriteName(join(home, '.ks-kit'), join(home, '.k-skills'));
+  try {
+    await mkdir(join(home, '.k-skills'), { mode: 0o700 });
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  }
+  await rewriteName(join(home, '.ks-kit/state'), join(home, '.k-skills/state'));
+  await rewriteName(join(home, '.ks-kit/templates'), join(home, '.k-skills/templates'));
+  try {
+    await rmdir(join(home, '.ks-kit'));
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY') throw error;
+  }
 }
+
+test('mixed legacy state and an existing current service directory are rejected', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  await mkdir(join(home, '.ks-kit'));
+  await assert.rejects(readReceipt(context), /одновременно/);
+  assert.equal((await stat(join(home, '.k-skills/state/receipt.json'))).isFile(), true);
+});
 
 test('legacy 0.1.0 state is adopted before receipt reads and verification', async (t) => {
   const { context, home, prepared, plan } = await fixture(t);
@@ -506,13 +526,13 @@ test('interrupted adoption keeps the previous snapshot readable', async (t) => {
   assert.equal(await rollbackAvailable(context, receipt), true);
 });
 
-test('legacy workspace named .k-skills keeps its root after adoption', async (t) => {
+async function workspaceFixture(t, relativeRoot) {
   const home = await mkdtemp(join(tmpdir(), 'ks-kit-test-'));
   t.after(() => rm(home, { recursive: true, force: true }));
   await mkdir(join(home, 'bin'));
   await writeFile(join(home, 'bin', 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
-  const workspace = join(home, 'project', '.k-skills');
-  await mkdir(workspace, { recursive: true });
+  const workspace = join(home, relativeRoot);
+  await mkdir(workspace, { recursive: true, mode: 0o700 });
   const env = { ...process.env, HOME: home, PATH: join(home, 'bin') + ':' + process.env.PATH };
   const clients = await discoverClients(env, [{ client: 'codex', scope: 'workspace', root: workspace }]);
   const release = await loadRelease();
@@ -521,12 +541,70 @@ test('legacy workspace named .k-skills keeps its root after adoption', async (t)
   const prepared = await prepareSelection(release, ['babysit-pr']);
   await applyPlan(context, await buildPlan({ ...context, action: 'install', receipt: null, prepared, selection }),
     prepared, () => {});
-  await relocateToLegacyHome(home);
+  return { context, home, workspace };
+}
+
+test('legacy workspace named .k-skills keeps its root after adoption', async (t) => {
+  const { context, workspace } = await workspaceFixture(t, join('project', '.k-skills'));
+  await relocateToLegacyHome(context.home);
   const receipt = await readReceipt(context);
   assert.equal(receipt.entries[0].root, workspace);
   assert.equal(receipt.entries[0].source, 'ks-kit-bundled');
   assert.equal((await stat(join(workspace, '.agents/skills/babysit-pr/scripts/pr-wait'))).mode & 0o7777, 0o700);
   assert.equal(await rollbackAvailable(context, receipt), true);
+});
+
+test('legacy workspace under project/.k-skills/templates keeps rollback after adoption', async (t) => {
+  const { context, workspace } = await workspaceFixture(t, join('project', '.k-skills', 'templates'));
+  await relocateToLegacyHome(context.home);
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries[0].root, workspace);
+  assert.equal(await rollbackAvailable(context, receipt), true);
+});
+
+test('native workspace under project/.k-skills/templates stays rollbackable after verify reads', async (t) => {
+  const { context, workspace } = await workspaceFixture(t, join('project', '.k-skills', 'templates'));
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries[0].root, workspace);
+  assert.equal(await rollbackAvailable(context, receipt), true);
+});
+
+test('workspace under HOME/.k-skills/project stays in place after adoption', async (t) => {
+  const { context, home, workspace } = await workspaceFixture(t, join('.k-skills', 'project'));
+  await relocateToLegacyHome(home);
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries[0].root, workspace);
+  assert.equal((await stat(join(workspace, '.agents/skills/babysit-pr/scripts/pr-wait'))).mode & 0o7777, 0o700);
+  await assert.rejects(stat(join(home, '.ks-kit/project')), { code: 'ENOENT' });
+  assert.equal(await rollbackAvailable(context, receipt), true);
+});
+
+test('adoption cleanup leaves unrelated HOME files intact', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  const notes = join(home, 'my-notes.ks-kit-adopt.tmp');
+  await writeFile(notes, 'keep\n');
+  await readReceipt(context);
+  assert.equal(await readFile(notes, 'utf8'), 'keep\n');
+});
+
+test('native snapshot hash mismatch stays detectable after adoption reads', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  const receipt = await readReceipt(context);
+  const snapshotPath = statePaths(home).snapshot(receipt.txId);
+  const snapshot = parseStrictJson(await readFile(snapshotPath), { canonical: true });
+  snapshot.createdTargetDirs = [];
+  snapshot.affectedDirs = [...new Set([home, statePaths(home).state,
+    ...snapshot.operations.map(({ path }) => dirname(path)),
+    ...snapshot.createdServiceDirs.flatMap((dir) => [dir, dirname(dir)])])]
+    .sort((a, b) => a.length - b.length || a.localeCompare(b));
+  await writeFile(snapshotPath, encode(snapshot), { mode: 0o600 });
+  await assert.rejects(planRollback(context, receipt), /Missing or damaged snapshot/);
+  const after = await readReceipt(context);
+  assert.equal(after.snapshotHash, receipt.snapshotHash);
+  await assert.rejects(planRollback(context, after), /Missing or damaged snapshot/);
+  await assert.rejects(rollbackAvailable(context, after), /Missing or damaged snapshot/);
 });
 
 test('legacy snapshot temporary file is cleaned after adoption', async (t) => {

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, readdir, readFile, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, readFile, rename, rmdir, unlink } from 'node:fs/promises';
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 
 export const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -172,19 +172,32 @@ function receiptRoots(...receipts) {
   return [...new Set(receipts.flatMap((receipt) => (receipt?.entries ?? []).map((entry) => entry.root)))];
 }
 
+function under(root, path) {
+  return path === root || path.startsWith(root + '/');
+}
+
+function translateKitPath(root, path, { homeService = false } = {}) {
+  const legacyKit = join(root, '.k-skills');
+  const currentKit = join(root, '.ks-kit');
+  if (path === legacyKit) return currentKit;
+  const prefixes = homeService ? ['state', 'templates'] : ['templates'];
+  for (const name of prefixes) {
+    const legacy = join(legacyKit, name);
+    if (path === legacy || path.startsWith(legacy + '/')) return currentKit + path.slice(legacyKit.length);
+  }
+  return path;
+}
+
 function translateLegacyPath(home, path, roots = []) {
-  if (typeof path !== 'string' || roots.includes(path)) return path;
-  const legacyHome = join(home, '.k-skills');
-  const currentHome = join(home, '.ks-kit');
-  let next = path;
-  if (next === legacyHome || next.startsWith(legacyHome + '/')) {
-    next = currentHome + next.slice(legacyHome.length);
+  if (typeof path !== 'string') return path;
+  const next = path.replaceAll('.k-skills-journal', '.ks-kit-journal');
+  const ordered = [...new Set([home, ...roots])].sort((a, b) => b.length - a.length);
+  for (const root of ordered) {
+    if (!under(root, next) && next !== join(root, '.k-skills')) continue;
+    const translated = translateKitPath(root, next, { homeService: root === home });
+    if (translated !== next) return translated;
   }
-  next = next.replace(/\/\.k-skills\/templates(?=\/|$)/g, '/.ks-kit/templates');
-  if (next.endsWith('/.k-skills') && !roots.includes(next)) {
-    next = next.slice(0, -'.k-skills'.length) + '.ks-kit';
-  }
-  return next.replaceAll('.k-skills-journal', '.ks-kit-journal');
+  return next;
 }
 
 function translateLegacyEntry(entry) {
@@ -235,9 +248,8 @@ async function writeCanonical(path, value) {
 
 function hasLegacyMarkers(home, value) {
   const text = JSON.stringify(value && typeof value === 'object' ? { ...value, blobs: undefined } : value);
-  return text.includes('k-skills-bundled') || text.includes(join(home, '.k-skills')) ||
-    text.includes('/.k-skills/templates') || text.includes('.k-skills/templates') ||
-    text.includes('.k-skills-journal');
+  return text.includes('k-skills-bundled') || text.includes(join(home, '.k-skills/state')) ||
+    text.includes(join(home, '.k-skills/templates')) || text.includes('.k-skills-journal');
 }
 
 async function detachJournalTwin(home, journalPath) {
@@ -256,10 +268,19 @@ async function detachJournalTwin(home, journalPath) {
 
 async function removeAdoptTemps(home) {
   const paths = statePaths(home);
-  for (const dir of [home, paths.state]) {
-    if (!(await pathExists(dir))) continue;
-    for (const name of await readdir(dir)) {
-      if (name.endsWith('.ks-kit-adopt.tmp')) await unlink(join(dir, name));
+  const owned = [paths.journal + '.ks-kit-adopt.tmp', paths.receipt + '.ks-kit-adopt.tmp'];
+  if (await pathExists(paths.state)) {
+    for (const name of await readdir(paths.state)) {
+      if (/^snapshot\.[a-f0-9-]{36}\.json\.ks-kit-adopt\.tmp$/.test(name)) {
+        owned.push(join(paths.state, name));
+      }
+    }
+  }
+  for (const path of owned) {
+    try {
+      await unlink(path);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
     }
   }
 }
@@ -332,12 +353,12 @@ async function refreshReceiptHashes(home) {
 function legacyServicePath(home, path) {
   const currentHome = join(home, '.ks-kit');
   const legacyHome = join(home, '.k-skills');
-  let next = path;
-  if (next === currentHome || next.startsWith(currentHome + '/')) {
+  let next = path.replaceAll('.ks-kit-journal', '.k-skills-journal');
+  if (next === currentHome || next === join(currentHome, 'state') || next.startsWith(join(currentHome, 'state') + '/') ||
+    next === join(currentHome, 'templates') || next.startsWith(join(currentHome, 'templates') + '/')) {
     next = legacyHome + next.slice(currentHome.length);
   }
-  return next.replace(/\/\.ks-kit\/templates(?=\/|$)/g, '/.k-skills/templates')
-    .replaceAll('.ks-kit-journal', '.k-skills-journal');
+  return next.replace(/\/\.ks-kit\/templates(?=\/|$)/g, '/.k-skills/templates');
 }
 
 async function retargetStateTemps(home) {
@@ -444,9 +465,39 @@ async function rewriteLegacyState(home) {
       for (const operation of journal.operations) await renameLegacyTemps(dirname(operation.path));
     }
   }
-  if (await pathExists(paths.state) || await pathExists(paths.journal)) await refreshReceiptHashes(home);
+  if (changed) await refreshReceiptHashes(home);
   await retargetStateTemps(home);
   return changed;
+}
+
+async function ensureDir(path) {
+  if (await pathExists(path)) return;
+  await mkdir(path, { mode: 0o700 });
+}
+
+async function interruptedServiceDir(path) {
+  if (!(await pathExists(path))) return false;
+  const stat = await lstat(path);
+  return stat.isDirectory() && (stat.mode & 0o7777) === 0o700 && (await readdir(path)).length === 0;
+}
+
+async function moveIfPresent(from, to) {
+  if (!(await pathExists(from))) return false;
+  const parent = dirname(to);
+  requireThat(!(await pathExists(to)) &&
+    (!(await pathExists(parent)) || await interruptedServiceDir(parent)),
+  'Найдены одновременно ~/.k-skills и ~/.ks-kit');
+  await ensureDir(parent);
+  await rename(from, to);
+  return true;
+}
+
+async function removeEmptyDir(path) {
+  try {
+    await rmdir(path);
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY') throw error;
+  }
 }
 
 export async function adoptLegacyHome(home) {
@@ -454,19 +505,17 @@ export async function adoptLegacyHome(home) {
   const currentDir = join(home, '.ks-kit');
   const legacyJournal = join(home, '.k-skills-journal.json');
   const currentJournal = join(home, '.ks-kit-journal.json');
-  const hasLegacyDir = await pathExists(legacyDir);
-  const hasCurrentDir = await pathExists(currentDir);
   const hasLegacyJournal = await pathExists(legacyJournal);
   const hasCurrentJournal = await pathExists(currentJournal);
-  requireThat(!(hasLegacyDir && hasCurrentDir), 'Найдены одновременно ~/.k-skills и ~/.ks-kit');
   requireThat(!(hasLegacyJournal && hasCurrentJournal), 'Найдены одновременно старый и новый журнал ks-kit');
   if (hasLegacyJournal) await rename(legacyJournal, currentJournal);
   await renameLegacyTemps(home);
-  if (hasLegacyDir) await rename(legacyDir, currentDir);
+  const movedState = await moveIfPresent(join(legacyDir, 'state'), join(currentDir, 'state'));
+  const movedTemplates = await moveIfPresent(join(legacyDir, 'templates'), join(currentDir, 'templates'));
   await removeAdoptTemps(home);
   const changed = await rewriteLegacyState(home);
-  if (await pathExists(legacyDir)) await rmdir(legacyDir);
-  return hasLegacyDir || hasLegacyJournal || changed;
+  await removeEmptyDir(legacyDir);
+  return hasLegacyJournal || movedState || movedTemplates || changed;
 }
 
 export async function syncDir(path) {
