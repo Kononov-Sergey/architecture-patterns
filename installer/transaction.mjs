@@ -5,8 +5,8 @@ import { dirname, join } from 'node:path';
 import { checkLocal, currentFile, pairKey, sameFile, validateEntries, validateFileState } from './plan.mjs';
 import { fields, fileLimit, hashPattern } from './release.mjs';
 import { absolutePath, adoptLegacyHome, adoptionCreatedKitHome, digest, encode, finishAdoption, inspectPathChain,
-  ownedAdoptionPending, parseStrictJson, preexistingCurrentHome, readOrdinary, requireThat, statePaths, syncDir,
-  syncExistingParent, within } from './state.mjs';
+  journalIsActive, ownedAdoptionPending, parseStrictJson, preexistingCurrentHome, readOrdinary, requireThat, statePaths,
+  syncDir, syncExistingParent, within } from './state.mjs';
 
 const limits = { receipt: 16 << 20, journal: 64 << 20, snapshot: 128 << 20 };
 const txPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -127,13 +127,7 @@ async function journalInput(home, roots = []) {
 
 export async function hasJournal(home, roots = []) {
   await adoptLegacyHome(home, roots);
-  try {
-    await lstat(statePaths(home).journal);
-    return true;
-  } catch (error) {
-    if (error.code === 'ENOENT') return false;
-    throw error;
-  }
+  return journalIsActive(home);
 }
 
 function ownedFiles(entries) {

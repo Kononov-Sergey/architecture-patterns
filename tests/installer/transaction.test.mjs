@@ -1401,6 +1401,115 @@ test('legacy prepare recovery keeps a pre-existing HOME/.k-skills/state director
   await assert.rejects(stat(join(home, '.ks-kit')), { code: 'ENOENT' });
 });
 
+test('adoption leaves an unowned UUID snapshot file in HOME/.k-skills/state', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const personal = join(home, '.k-skills/state/snapshot.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json');
+  await writeFile(personal, '{"note":"personal snapshot"}\n');
+  await readReceipt(context);
+  assert.equal(await readFile(personal, 'utf8'), '{"note":"personal snapshot"}\n');
+  await assert.rejects(stat(join(home, '.ks-kit/state/snapshot.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json')),
+    { code: 'ENOENT' });
+});
+
+test('verify leaves a lone unowned UUID snapshot file in HOME/.k-skills/state', async (t) => {
+  const { context, home } = await fixture(t);
+  await mkdir(join(home, '.k-skills/state'), { recursive: true, mode: 0o700 });
+  const personal = join(home, '.k-skills/state/snapshot.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json');
+  await writeFile(personal, '{"note":"personal snapshot"}\n');
+  await readReceipt(context);
+  assert.equal(await readFile(personal, 'utf8'), '{"note":"personal snapshot"}\n');
+  await assert.rejects(stat(join(home, '.ks-kit')), { code: 'ENOENT' });
+});
+
+test('verify leaves a personal receipt file in HOME/.k-skills/state', async (t) => {
+  const { context, home } = await fixture(t);
+  await mkdir(join(home, '.k-skills/state'), { recursive: true, mode: 0o700 });
+  const personal = join(home, '.k-skills/state/receipt.json');
+  await writeFile(personal, '{"note":"personal receipt"}\n');
+  await readReceipt(context);
+  assert.equal(await readFile(personal, 'utf8'), '{"note":"personal receipt"}\n');
+  await assert.rejects(stat(join(home, '.ks-kit')), { code: 'ENOENT' });
+});
+
+test('native verify leaves a personal receipt file in HOME/.k-skills/state', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await mkdir(join(home, '.k-skills/state'), { recursive: true, mode: 0o700 });
+  const personal = join(home, '.k-skills/state/receipt.json');
+  await writeFile(personal, '{"note":"personal receipt"}\n');
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries.length, 1);
+  assert.equal(await readFile(personal, 'utf8'), '{"note":"personal receipt"}\n');
+  assert.equal((await stat(join(home, '.ks-kit/state/receipt.json'))).isFile(), true);
+});
+
+test('legacy 0.1.0 adoption leaves an unowned noncanonical snapshot file in place', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const personal = join(home, '.k-skills/state/snapshot.notes.json');
+  await writeFile(personal, '{not json');
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries.length, 1);
+  assert.equal(await readFile(personal, 'utf8'), '{not json');
+  assert.equal((await stat(join(home, '.ks-kit/state/receipt.json'))).isFile(), true);
+});
+
+test('verify leaves a personal legacy journal file in place', async (t) => {
+  const { context, home } = await fixture(t);
+  const personal = join(home, '.k-skills-journal.json');
+  await writeFile(personal, '{"note":"personal journal"}\n');
+  await readReceipt(context);
+  assert.equal(await readFile(personal, 'utf8'), '{"note":"personal journal"}\n');
+  await assert.rejects(stat(join(home, '.ks-kit-journal.json')), { code: 'ENOENT' });
+});
+
+test('legacy 0.1.0 adoption leaves a personal journal file in place', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const personal = join(home, '.k-skills-journal.json');
+  await writeFile(personal, '{"note":"personal journal"}\n');
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries.length, 1);
+  assert.equal(await readFile(personal, 'utf8'), '{"note":"personal journal"}\n');
+  await assert.rejects(stat(join(home, '.ks-kit-journal.json')), { code: 'ENOENT' });
+  assert.equal((await stat(join(home, '.ks-kit/state/receipt.json'))).isFile(), true);
+});
+
+test('verify leaves an incomplete installer-shaped snapshot file in place', async (t) => {
+  const { context, home } = await fixture(t);
+  await mkdir(join(home, '.k-skills/state'), { recursive: true, mode: 0o700 });
+  const personal = join(home, '.k-skills/state/snapshot.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json');
+  await writeFile(personal, '{"after":[],"blobs":{},"createdServiceDirs":[],"operations":[],"schema":1,"txId":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}\n');
+  await readReceipt(context);
+  assert.equal(await readFile(personal, 'utf8'),
+    '{"after":[],"blobs":{},"createdServiceDirs":[],"operations":[],"schema":1,"txId":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}\n');
+  await assert.rejects(stat(join(home, '.ks-kit')), { code: 'ENOENT' });
+});
+
+test('verify leaves a full-key snapshot file without affected directories in place', async (t) => {
+  const { context, home } = await fixture(t);
+  await mkdir(join(home, '.k-skills/state'), { recursive: true, mode: 0o700 });
+  const personal = join(home, '.k-skills/state/snapshot.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.json');
+  const body = '{"affectedDirs":[],"after":[],"before":null,"blobs":{},"createdServiceDirs":[],"createdTargetDirs":[],"operations":[],"removedTargetDirs":[],"schema":1,"txId":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}\n';
+  await writeFile(personal, body);
+  await readReceipt(context);
+  assert.equal(await readFile(personal, 'utf8'), body);
+  await assert.rejects(stat(join(home, '.ks-kit')), { code: 'ENOENT' });
+});
+
+test('verify leaves a personal current journal file in place', async (t) => {
+  const { context, home } = await fixture(t);
+  const personal = join(home, '.ks-kit-journal.json');
+  await writeFile(personal, '{"note":"personal current journal"}\n');
+  await readReceipt(context);
+  assert.equal(await hasJournal(home), false);
+  assert.equal(await readFile(personal, 'utf8'), '{"note":"personal current journal"}\n');
+});
+
 test('adoption leaves a personal snapshot adopt temporary file in HOME/.k-skills/state', async (t) => {
   const { context, home, prepared, plan } = await fixture(t);
   await applyPlan(context, await plan('install', null), prepared, () => {});

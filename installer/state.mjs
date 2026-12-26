@@ -307,7 +307,9 @@ function ownedAdoptTemp(path, value) {
     return value.schema === 1 && typeof value.txId === 'string' && Array.isArray(value.entries) &&
       typeof value.snapshotHash === 'string';
   }
-  return typeof value.txId === 'string' && Array.isArray(value.operations) && value.after;
+  return value.schema === 1 && typeof value.txId === 'string' && Array.isArray(value.operations) &&
+    Array.isArray(value.after) && value.blobs !== null && typeof value.blobs === 'object' &&
+    Array.isArray(value.createdServiceDirs);
 }
 
 async function removeAdoptTemps(home) {
@@ -338,15 +340,16 @@ async function ownedLegacyTemp(home, dir, name) {
   const hashed = legacyHashedTemp.exec(name);
   if (hashed) {
     const paths = statePaths(home);
-    const journalPath = await pathExists(paths.journal) ? paths.journal : join(home, '.k-skills-journal.json');
+    const journalPath = await ownedJournalFile(paths.journal) ? paths.journal :
+      await ownedJournalFile(join(home, '.k-skills-journal.json')) ? join(home, '.k-skills-journal.json') : null;
     const receiptPath = await pathExists(paths.receipt) ? paths.receipt : join(home, '.k-skills/state/receipt.json');
     const snapshotPath = await pathExists(paths.snapshot(hashed[1])) ? paths.snapshot(hashed[1]) :
       join(home, '.k-skills/state/snapshot.' + hashed[1] + '.json');
-    if (!(await pathExists(journalPath))) {
+    if (!journalPath) {
       return false;
     }
     const journal = await readCanonical(journalPath, 64 << 20);
-    const receipt = await pathExists(receiptPath) ? await readCanonical(receiptPath, 16 << 20) : null;
+    const receipt = await ownedReceiptFile(receiptPath) ? await readCanonical(receiptPath, 16 << 20) : null;
     if (hashed[1] !== journal.txId && hashed[1] !== receipt?.txId && !(await pathExists(snapshotPath))) {
       return false;
     }
@@ -361,9 +364,9 @@ async function ownedLegacyTemp(home, dir, name) {
   }
   const publication = legacyPublicationTemp.exec(name);
   if (!publication) return false;
-  const journalPath = await pathExists(statePaths(home).journal) ? statePaths(home).journal :
-    join(home, '.k-skills-journal.json');
-  if (!(await pathExists(journalPath))) return false;
+  const journalPath = await ownedJournalFile(statePaths(home).journal) ? statePaths(home).journal :
+    await ownedJournalFile(join(home, '.k-skills-journal.json')) ? join(home, '.k-skills-journal.json') : null;
+  if (!journalPath) return false;
   const journal = await lstat(journalPath);
   const twin = await lstat(join(dir, name));
   return journal.ino === twin.ino && journal.dev === twin.dev;
@@ -399,7 +402,7 @@ async function refreshReceiptHashes(home) {
     const hashes = await snapshotHashes(home);
     if (await pathExists(paths.state)) {
       for (const name of await readdir(paths.state)) {
-        if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+        if (!(await installerSnapshotToRead(home, paths.state, name))) continue;
         const snapshotPath = join(paths.state, name);
         const snapshot = await readCanonical(snapshotPath, 128 << 20);
         const previous = snapshot.before && hashes.get(snapshot.before.txId);
@@ -419,7 +422,7 @@ async function refreshReceiptHashes(home) {
       await writeCanonical(paths.receipt, receipt);
     }
   }
-  if (await pathExists(paths.journal)) {
+  if (await ownedJournalFile(paths.journal)) {
     const journal = await readCanonical(paths.journal, 64 << 20);
     let changed = false;
     if (journal.before && hashes.has(journal.before.txId) &&
@@ -452,7 +455,7 @@ async function retargetStateTemps(home) {
   const paths = statePaths(home);
   const candidates = new Set([paths.receipt, paths.journal]);
   const dirs = new Set([home, paths.state]);
-  if (await pathExists(paths.journal)) {
+  if (await ownedJournalFile(paths.journal)) {
     const journal = await readCanonical(paths.journal, 64 << 20);
     candidates.add(paths.snapshot(journal.txId));
     for (const operation of journal.operations) {
@@ -470,8 +473,8 @@ async function retargetStateTemps(home) {
     }
   }
   const txIds = new Set();
-  if (await pathExists(paths.journal)) txIds.add((await readCanonical(paths.journal, 64 << 20)).txId);
-  if (await pathExists(paths.receipt)) txIds.add((await readCanonical(paths.receipt, 16 << 20)).txId);
+  if (await ownedJournalFile(paths.journal)) txIds.add((await readCanonical(paths.journal, 64 << 20)).txId);
+  if (await ownedReceiptFile(paths.receipt)) txIds.add((await readCanonical(paths.receipt, 16 << 20)).txId);
   if (!txIds.size) return;
   for (const dir of dirs) {
     if (!(await pathExists(dir))) continue;
@@ -510,27 +513,27 @@ async function assertLegacySnapshotHashes(home) {
     recorded.set(txId, previous);
   };
   const receiptPath = join(state, 'receipt.json');
-  if (await pathExists(receiptPath)) {
+  if (await ownedReceiptFile(receiptPath)) {
     const receipt = await readCanonical(receiptPath, 16 << 20);
     remember(receipt.txId, receipt.snapshotHash, true);
   }
-  const journalPath = await pathExists(statePaths(home).journal) ? statePaths(home).journal :
-    join(home, '.k-skills-journal.json');
-  if (await pathExists(journalPath)) {
+  const journalPath = await ownedJournalFile(statePaths(home).journal) ? statePaths(home).journal :
+    await ownedJournalFile(join(home, '.k-skills-journal.json')) ? join(home, '.k-skills-journal.json') : null;
+  if (journalPath) {
     const journal = await readCanonical(journalPath, 64 << 20);
     const legacy = hasLegacyMarkers(home, journal);
     remember(journal.txId, journal.snapshotHash, legacy);
     if (journal.before) remember(journal.before.txId, journal.before.snapshotHash, legacy);
   }
   for (const name of await readdir(state)) {
-    if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+    if (!(await installerSnapshotToRead(home, state, name))) continue;
     const snapshot = await readCanonical(join(state, name), 128 << 20);
     if (snapshot.before) {
       remember(snapshot.before.txId, snapshot.before.snapshotHash, hasLegacyMarkers(home, snapshot));
     }
   }
   for (const name of await readdir(state)) {
-    if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+    if (!(await installerSnapshotToRead(home, state, name))) continue;
     const snapshotPath = join(state, name);
     const snapshot = await readCanonical(snapshotPath, 128 << 20);
     if (!hasLegacyMarkers(home, snapshot)) continue;
@@ -607,7 +610,7 @@ async function currentSnapshotsStillLegacy(home) {
   const state = statePaths(home).state;
   if (!(await pathExists(state))) return false;
   for (const name of await readdir(state)) {
-    if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+    if (!(await installerSnapshotToRead(home, state, name))) continue;
     if (hasLegacyMarkers(home, await readCanonical(join(state, name), 128 << 20))) return true;
   }
   return false;
@@ -626,13 +629,13 @@ async function staleAdoptionHashes(home) {
   }
   if (await pathExists(paths.state)) {
     for (const name of await readdir(paths.state)) {
-      if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+      if (!(await installerSnapshotToRead(home, paths.state, name))) continue;
       const snapshot = await readCanonical(join(paths.state, name), 128 << 20);
       const previous = snapshot.before && await snapshotHash(snapshot.before.txId);
       if (previous && snapshot.before.snapshotHash !== previous) return true;
     }
   }
-  if (await pathExists(paths.journal)) {
+  if (await ownedJournalFile(paths.journal)) {
     const journal = await readCanonical(paths.journal, 64 << 20);
     const hash = await snapshotHash(journal.txId);
     if (hash && journal.snapshotHash !== hash) return true;
@@ -644,8 +647,8 @@ async function staleAdoptionHashes(home) {
 
 async function adoptionRewriteStarted(home) {
   if (await currentSnapshotsStillLegacy(home) || await currentRecordsStillLegacy(home) ||
-    await pathExists(join(home, '.k-skills-journal.json')) ||
-    (await pathExists(statePaths(home).journal) &&
+    await ownedJournalFile(join(home, '.k-skills-journal.json')) ||
+    (await ownedJournalFile(statePaths(home).journal) &&
       hasLegacyMarkers(home, await readCanonical(statePaths(home).journal, 64 << 20)))) {
     return true;
   }
@@ -679,12 +682,94 @@ export async function adoptionCreatedKitHome(home) {
   return (await readAdoptionPending(home))?.createdKitHome === true;
 }
 
+async function ownedJournalFile(path) {
+  try {
+    const value = parseStrictJson(await readFile(path), { canonical: true, maxBytes: 64 << 20 });
+    return value?.schema === 1 && adoptionTxPattern.test(value.txId) &&
+      ['prepare', 'apply'].includes(value.phase) && Array.isArray(value.operations) &&
+      typeof value.snapshotHash === 'string' && value.snapshotHash.length === 64 &&
+      ['before', 'after', 'previousSnapshot', 'createdServiceDirs', 'createdTargetDirs',
+        'removedTargetDirs', 'affectedDirs'].every((key) => Object.hasOwn(value, key));
+  } catch (error) {
+    if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
+    return false;
+  }
+}
+
+export async function journalIsActive(home) {
+  const path = statePaths(home).journal;
+  if (!(await pathExists(path))) return false;
+  if (await ownedJournalFile(path)) return true;
+  return !(await readableCanonical(path, 64 << 20));
+}
+
+async function readableCanonical(path, maxBytes) {
+  try {
+    parseStrictJson(await readFile(path), { canonical: true, maxBytes });
+    return true;
+  } catch (error) {
+    if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
+    return false;
+  }
+}
+
+async function ownedReceiptFile(path) {
+  try {
+    const value = parseStrictJson(await readFile(path), { canonical: true, maxBytes: 16 << 20 });
+    return value?.schema === 1 && adoptionTxPattern.test(value.txId) &&
+      Array.isArray(value.entries) && typeof value.snapshotHash === 'string' && value.snapshotHash.length === 64;
+  } catch (error) {
+    if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
+    return false;
+  }
+}
+
+async function ownedSnapshotFile(path, name) {
+  try {
+    const value = parseStrictJson(await readFile(path), { canonical: true, maxBytes: 128 << 20 });
+    const txId = name.slice('snapshot.'.length, name.indexOf('.json'));
+    return value?.schema === 1 && value.txId === txId && Array.isArray(value.operations) &&
+      Array.isArray(value.after) && value.blobs !== null && typeof value.blobs === 'object' &&
+      !Array.isArray(value.blobs) && Array.isArray(value.createdServiceDirs) &&
+      Array.isArray(value.createdTargetDirs) && Array.isArray(value.removedTargetDirs) &&
+      Array.isArray(value.affectedDirs) && value.affectedDirs.length > 0 && Object.hasOwn(value, 'before');
+  } catch (error) {
+    if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
+    return false;
+  }
+}
+
+async function ownedSnapshotName(dir, name) {
+  return new RegExp(`^snapshot\\.${legacyUuid}\\.json$`).test(name) &&
+    await ownedSnapshotFile(join(dir, name), name);
+}
+
+async function referencedSnapshotIds(home, dir) {
+  const ids = new Set();
+  const receiptPath = join(dir, 'receipt.json');
+  if (await ownedReceiptFile(receiptPath)) ids.add((await readCanonical(receiptPath, 16 << 20)).txId);
+  const journalPath = await ownedJournalFile(statePaths(home).journal) ? statePaths(home).journal :
+    await ownedJournalFile(join(home, '.k-skills-journal.json')) ? join(home, '.k-skills-journal.json') : null;
+  if (journalPath) {
+    const journal = await readCanonical(journalPath, 64 << 20);
+    if (adoptionTxPattern.test(journal?.txId)) ids.add(journal.txId);
+    if (adoptionTxPattern.test(journal?.before?.txId)) ids.add(journal.before.txId);
+  }
+  return ids;
+}
+
+async function installerSnapshotToRead(home, dir, name) {
+  if (await ownedSnapshotName(dir, name)) return true;
+  const match = new RegExp(`^snapshot\\.(${legacyUuid})\\.json$`).exec(name);
+  return Boolean(match && (await referencedSnapshotIds(home, dir)).has(match[1]));
+}
+
 async function ownedLegacyState(home) {
   const state = join(home, '.k-skills/state');
-  if (await pathExists(join(state, 'receipt.json'))) return true;
+  if (await ownedReceiptFile(join(state, 'receipt.json'))) return true;
   if (!(await pathExists(state))) return false;
   for (const name of await readdir(state)) {
-    if (new RegExp(`^snapshot\\.${legacyUuid}\\.json$`).test(name)) return true;
+    if (await ownedSnapshotName(state, name)) return true;
   }
   return false;
 }
@@ -699,7 +784,10 @@ async function ownedLegacyTemps(home) {
 }
 
 async function ownedStateName(home, dir, name) {
-  if (name === 'receipt.json' || new RegExp(`^snapshot\\.${legacyUuid}\\.json$`).test(name)) return true;
+  if (name === 'receipt.json') return ownedReceiptFile(join(dir, name));
+  if (new RegExp(`^snapshot\\.${legacyUuid}\\.json$`).test(name)) {
+    return ownedSnapshotFile(join(dir, name), name);
+  }
   if (new RegExp(`^snapshot\\.${legacyUuid}\\.json\\.ks-kit-adopt\\.tmp$`).test(name)) {
     try {
       return ownedAdoptTemp(join(dir, name), parseStrictJson(await readFile(join(dir, name)),
@@ -746,7 +834,7 @@ async function rewriteLegacyState(home) {
     await renameLegacyTemps(home, paths.state);
     if (!resume) await assertLegacySnapshotHashes(home);
     for (const name of await readdir(paths.state)) {
-      if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+      if (!(await installerSnapshotToRead(home, paths.state, name))) continue;
       const snapshotPath = join(paths.state, name);
       const snapshot = await readCanonical(snapshotPath, 128 << 20);
       if (!hasLegacyMarkers(home, snapshot)) continue;
@@ -779,7 +867,7 @@ async function rewriteLegacyState(home) {
       }
     }
   }
-  if (await pathExists(paths.journal)) {
+  if (await ownedJournalFile(paths.journal)) {
     const journal = await readCanonical(paths.journal, 64 << 20);
     if (hasLegacyMarkers(home, journal) || changed) {
       await detachJournalTwin(home, paths.journal);
@@ -846,11 +934,11 @@ async function moveIfPresent(from, to) {
 
 async function adoptionRoots(home, selectedRoots = []) {
   const current = statePaths(home);
-  const receiptPath = await pathExists(current.receipt) ? current.receipt : join(home, '.k-skills/state/receipt.json');
-  const journalPath = await pathExists(current.journal) ? current.journal : join(home, '.k-skills-journal.json');
+  const receiptPath = await ownedReceiptFile(current.receipt) ? current.receipt : join(home, '.k-skills/state/receipt.json');
+  const journalPath = await ownedJournalFile(current.journal) ? current.journal : join(home, '.k-skills-journal.json');
   const receipts = [];
-  if (await pathExists(receiptPath)) receipts.push(await readCanonical(receiptPath, 16 << 20));
-  if (await pathExists(journalPath)) {
+  if (await ownedReceiptFile(receiptPath)) receipts.push(await readCanonical(receiptPath, 16 << 20));
+  if (await ownedJournalFile(journalPath)) {
     const journal = await readCanonical(journalPath, 64 << 20);
     receipts.push(journal.before, journal.after);
   }
@@ -860,27 +948,29 @@ async function adoptionRoots(home, selectedRoots = []) {
 async function installerCreatedKitHome(home) {
   const owned = new Set([join(home, '.ks-kit'), join(home, '.k-skills')]);
   const owns = (dirs) => (dirs ?? []).some((dir) => owned.has(dir));
-  const journalPath = await pathExists(statePaths(home).journal) ? statePaths(home).journal :
+  const journalPath = await ownedJournalFile(statePaths(home).journal) ? statePaths(home).journal :
     join(home, '.k-skills-journal.json');
-  if (await pathExists(journalPath) && owns((await readCanonical(journalPath, 64 << 20)).createdServiceDirs)) {
+  if (await ownedJournalFile(journalPath) && owns((await readCanonical(journalPath, 64 << 20)).createdServiceDirs)) {
     return true;
   }
   const state = await adoptionStateDir(home);
   if (!state) return false;
   for (const name of await readdir(state)) {
-    if (!name.startsWith('snapshot.') || !name.endsWith('.json')) continue;
+    if (!(await installerSnapshotToRead(home, state, name))) continue;
     if (owns((await readCanonical(join(state, name), 128 << 20)).createdServiceDirs)) return true;
   }
   return false;
 }
 
 async function hasLegacyInstall(home) {
-  if (await pathExists(join(home, '.k-skills-journal.json'))) return true;
+  if (await ownedJournalFile(join(home, '.k-skills-journal.json'))) return true;
+  if (await pathExists(join(home, '.k-skills-journal.json')) &&
+    !(await readableCanonical(join(home, '.k-skills-journal.json'), 64 << 20))) return true;
   const state = join(home, '.k-skills/state');
-  if (await pathExists(join(state, 'receipt.json'))) return true;
+  if (await ownedReceiptFile(join(state, 'receipt.json'))) return true;
   if (await pathExists(state)) {
     for (const name of await readdir(state)) {
-      if (new RegExp(`^snapshot\\.${legacyUuid}\\.json$`).test(name)) return true;
+      if (await ownedSnapshotName(state, name)) return true;
     }
   }
   return currentRecordsStillLegacy(home);
@@ -890,7 +980,7 @@ async function currentRecordsStillLegacy(home) {
   const current = statePaths(home);
   if (await pathExists(current.receipt) &&
     hasLegacyMarkers(home, await readCanonical(current.receipt, 16 << 20))) return true;
-  if (await pathExists(current.journal) &&
+  if (await ownedJournalFile(current.journal) &&
     hasLegacyMarkers(home, await readCanonical(current.journal, 64 << 20))) return true;
   return false;
 }
@@ -919,8 +1009,12 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
   const currentDir = join(home, '.ks-kit');
   const legacyJournal = join(home, '.k-skills-journal.json');
   const currentJournal = join(home, '.ks-kit-journal.json');
-  const hasLegacyJournal = await pathExists(legacyJournal);
-  const hasCurrentJournal = await pathExists(currentJournal);
+  if (await pathExists(legacyJournal) && !(await ownedJournalFile(legacyJournal)) &&
+    !(await readableCanonical(legacyJournal, 64 << 20))) {
+    await readCanonical(legacyJournal, 64 << 20);
+  }
+  const hasLegacyJournal = await ownedJournalFile(legacyJournal);
+  const hasCurrentJournal = await ownedJournalFile(currentJournal);
   requireThat(!(hasLegacyJournal && hasCurrentJournal), 'Найдены одновременно старый и новый журнал ks-kit');
   const legacyState = join(legacyDir, 'state');
   const legacyTemplates = join(legacyDir, 'templates');
@@ -929,9 +1023,9 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
   const roots = await adoptionRoots(home, selectedRoots);
   const legacyInstall = await hasLegacyInstall(home);
   const ownedTemplates = new Set();
-  for (const receipt of [await pathExists(join(legacyState, 'receipt.json')) ?
+  for (const receipt of [await ownedReceiptFile(join(legacyState, 'receipt.json')) ?
     await readCanonical(join(legacyState, 'receipt.json'), 16 << 20) : null,
-    await pathExists(currentState + '/receipt.json') ? await readCanonical(statePaths(home).receipt, 16 << 20) : null]) {
+    await ownedReceiptFile(statePaths(home).receipt) ? await readCanonical(statePaths(home).receipt, 16 << 20) : null]) {
     for (const entry of receipt?.entries ?? []) {
       for (const file of entry.files ?? []) {
         const match = /^\.k(?:s-kit|-skills)\/templates\/([^/]+)/.exec(file.relativePath ?? '');
