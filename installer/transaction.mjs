@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { checkLocal, currentFile, pairKey, sameFile, validateEntries, validateFileState } from './plan.mjs';
 import { fields, fileLimit, hashPattern } from './release.mjs';
 import { absolutePath, adoptLegacyHome, adoptionCreatedKitHome, digest, encode, finishAdoption, inspectPathChain,
-  journalIsActive, ownedAdoptionPending, parseStrictJson, preexistingCurrentHome, readOrdinary, requireThat, statePaths,
+  journalIsActive, legacyServicePath, ownedAdoptionPending, parseStrictJson, preexistingCurrentHome, readOrdinary, requireThat, statePaths,
   syncDir, syncExistingParent, within } from './state.mjs';
 
 const limits = { receipt: 16 << 20, journal: 64 << 20, snapshot: 128 << 20 };
@@ -426,7 +426,11 @@ export async function recover(context, recovery) {
     await clearTemps(context, journal);
     await removeOwnFile(paths.snapshot(journal.txId), home);
     await removeLegacyInterruptedHome(home, journal);
-    for (const dir of order(journal.createdServiceDirs).reverse()) await removeOwnDir(dir, home);
+    for (const dir of order(journal.createdServiceDirs).reverse()) {
+      await removeOwnDir(dir, home);
+      const legacy = legacyServicePath(home, dir);
+      if (legacy !== dir && await adoptionPending(home)) await removeOwnDir(legacy, home);
+    }
     await removeAdoptionServiceParent(home, journal);
   }
   await closeJournal(home, journal);

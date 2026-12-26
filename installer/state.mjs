@@ -307,6 +307,9 @@ function ownedAdoptTemp(path, value) {
     return value.schema === 1 && txId && Array.isArray(value.entries) &&
       typeof value.snapshotHash === 'string' && value.snapshotHash.length === 64;
   }
+  if (path.endsWith('/.ks-kit-adopt.pending.ks-kit-adopt.tmp')) {
+    return value.schema === 1 && txId;
+  }
   return value.schema === 1 && txId && Array.isArray(value.operations) &&
     Array.isArray(value.after) && value.blobs !== null && typeof value.blobs === 'object' &&
     !Array.isArray(value.blobs) && Array.isArray(value.createdServiceDirs) &&
@@ -347,8 +350,7 @@ async function adoptTempOwned(path) {
     const value = parseStrictJson(await readFile(path), { canonical: true, maxBytes: 128 << 20 });
     if (!ownedAdoptTemp(path, value)) return false;
     const home = homeFromAdoptPath(path);
-    const txId = home && await currentAdoptionTxId(home);
-    return Boolean(txId && value.txId === txId);
+    return Boolean(home && (await currentAdoptionTxIds(home)).has(value.txId));
   } catch (error) {
     if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
   }
@@ -490,7 +492,7 @@ async function refreshReceiptHashes(home) {
   }
 }
 
-function legacyServicePath(home, path) {
+export function legacyServicePath(home, path) {
   const currentHome = join(home, '.ks-kit');
   const legacyHome = join(home, '.k-skills');
   let next = path;
@@ -571,6 +573,9 @@ async function assertLegacySnapshotHashes(home) {
       requireThat(await ownedSnapshotFile(snapshotPath, 'snapshot.' + receipt.txId + '.json'),
         'Missing or damaged snapshot');
       remember(receipt.txId, receipt.snapshotHash, true);
+    } else {
+      requireThat(!(Array.isArray(receipt.entries) && receipt.entries.length > 0),
+        'Missing or damaged snapshot');
     }
   }
   const journalPath = await ownedJournalFile(statePaths(home).journal) ? statePaths(home).journal :
@@ -619,6 +624,26 @@ function adoptionPendingPath(home) {
 
 const adoptionTxPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
+async function currentAdoptionTxIds(home) {
+  const ids = new Set();
+  for (const [path, limit] of [
+    [statePaths(home).receipt, 16 << 20],
+    [join(home, '.k-skills/state/receipt.json'), 16 << 20],
+    [statePaths(home).journal, 64 << 20],
+    [join(home, '.k-skills-journal.json'), 64 << 20],
+  ]) {
+    if (!(await pathExists(path))) continue;
+    try {
+      const value = await readCanonical(path, limit);
+      if (adoptionTxPattern.test(value?.txId)) ids.add(value.txId);
+    } catch (error) {
+      if (error instanceof Conflict) continue;
+      throw error;
+    }
+  }
+  return ids;
+}
+
 async function currentAdoptionTxId(home) {
   for (const [path, limit] of [
     [statePaths(home).receipt, 16 << 20],
@@ -661,7 +686,7 @@ async function readAdoptionPending(home) {
 
 export async function ownedAdoptionPending(home) {
   const pending = await readAdoptionPending(home);
-  return Boolean(pending && pending.txId === await currentAdoptionTxId(home));
+  return Boolean(pending && (await currentAdoptionTxIds(home)).has(pending.txId));
 }
 
 async function adoptionPendingExists(home) {
@@ -800,8 +825,10 @@ async function ownedCompletedReceipt(dir) {
   const receiptPath = join(dir, 'receipt.json');
   if (!(await ownedReceiptFile(receiptPath))) return false;
   const receipt = await readCanonical(receiptPath, 16 << 20);
-  return ownedSnapshotFile(join(dir, 'snapshot.' + receipt.txId + '.json'),
-    'snapshot.' + receipt.txId + '.json');
+  const name = 'snapshot.' + receipt.txId + '.json';
+  const snapshotPath = join(dir, name);
+  if (await ownedSnapshotFile(snapshotPath, name)) return true;
+  return Array.isArray(receipt.entries) && receipt.entries.length > 0 && !(await pathExists(snapshotPath));
 }
 
 async function damagedReferencedSnapshot(dir) {
@@ -1188,6 +1215,9 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
   const changed = await rewriteLegacyState(home);
   if (legacyInstall && await installerCreatedKitHome(home)) await removeEmptyDir(legacyDir);
   if ((hasLegacyJournal || movedState || movedTemplates || changed) && !(await pathExists(currentJournal))) {
+    await finishAdoption(home);
+  } else if (!(await pathExists(currentJournal)) && await ownedAdoptionPending(home) &&
+    !(await staleAdoptionHashes(home))) {
     await finishAdoption(home);
   }
   return hasLegacyJournal || movedState || movedTemplates || changed;
