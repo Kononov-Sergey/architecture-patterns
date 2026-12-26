@@ -4,8 +4,8 @@ import { link, lstat, open, readdir, rename, rmdir, unlink } from 'node:fs/promi
 import { dirname, join } from 'node:path';
 import { checkLocal, currentFile, pairKey, sameFile, validateEntries, validateFileState } from './plan.mjs';
 import { fields, fileLimit, hashPattern } from './release.mjs';
-import { absolutePath, adoptLegacyHome, digest, encode, finishAdoption, inspectPathChain, parseStrictJson,
-  readOrdinary, requireThat, statePaths, syncDir, syncExistingParent, within } from './state.mjs';
+import { absolutePath, adoptLegacyHome, digest, encode, finishAdoption, inspectPathChain, ownedAdoptionPending,
+  parseStrictJson, readOrdinary, requireThat, statePaths, syncDir, syncExistingParent, within } from './state.mjs';
 
 const limits = { receipt: 16 << 20, journal: 64 << 20, snapshot: 128 << 20 };
 const txPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -257,7 +257,7 @@ async function removeOwnDir(path, home) {
 }
 
 async function adoptionPending(home) {
-  return await inspectPathChain(join(home, '.ks-kit-adopt.pending'), home);
+  return await ownedAdoptionPending(home);
 }
 
 async function removeLegacyInterruptedHome(home, journal) {

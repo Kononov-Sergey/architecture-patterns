@@ -1024,6 +1024,17 @@ test('verify leaves an unowned snapshot-like file in HOME/.k-skills/state', asyn
   await assert.rejects(stat(join(home, '.ks-kit/state/snapshot.notes.json')), { code: 'ENOENT' });
 });
 
+test('completed 0.1.0 adoption leaves an unrelated HOME adoption marker in place', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const pending = join(home, '.ks-kit-adopt.pending');
+  await writeFile(pending, 'personal notes\n');
+  await readReceipt(context);
+  assert.equal(await readFile(pending, 'utf8'), 'personal notes\n');
+  assert.equal((await stat(join(home, '.ks-kit/state/receipt.json'))).isFile(), true);
+});
+
 test('adoption leaves unrelated hashed and exact adopt temporary files after a completed 0.1.0 install', async (t) => {
   const { context, home, prepared, plan } = await fixture(t);
   await applyPlan(context, await plan('install', null), prepared, () => {});
@@ -1036,6 +1047,86 @@ test('adoption leaves unrelated hashed and exact adopt temporary files after a c
   await readReceipt(context);
   assert.equal(await readFile(hashed, 'utf8'), 'personal\n');
   assert.equal(await readFile(adopt, 'utf8'), 'personal\n');
+});
+
+test('verify leaves an unrelated HOME adoption marker in place', async (t) => {
+  const { context, home } = await fixture(t);
+  const pending = join(home, '.ks-kit-adopt.pending');
+  await writeFile(pending, 'personal notes\n');
+  await readReceipt(context);
+  assert.equal(await readFile(pending, 'utf8'), 'personal notes\n');
+});
+
+test('native recovery leaves an unrelated HOME adoption marker in place', async (t) => {
+  const { context, home } = await fixture(t);
+  crash(context, 'applied-file');
+  const pending = join(home, '.ks-kit-adopt.pending');
+  await writeFile(pending, 'personal notes\n');
+  const recovery = await readRecovery(context);
+  assert.ok(recovery);
+  await recover(context, recovery);
+  assert.equal(await readFile(pending, 'utf8'), 'personal notes\n');
+});
+
+test('a copied transaction id in a HOME adoption marker does not skip a damaged 0.1.0 snapshot check', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const receipt = parseStrictJson(await readFile(join(home, '.k-skills/state/receipt.json')), { canonical: true });
+  const snapshotPath = join(home, '.k-skills/state/snapshot.' + receipt.txId + '.json');
+  const snapshot = parseStrictJson(await readFile(snapshotPath), { canonical: true });
+  snapshot.createdServiceDirs = [...snapshot.createdServiceDirs, '/tmp/not-a-real-dir'];
+  await writeFile(snapshotPath, encode(snapshot), { mode: 0o600 });
+  const pending = join(home, '.ks-kit-adopt.pending');
+  await writeFile(pending, encode({ schema: 1, txId: receipt.txId }), { mode: 0o600 });
+  await chmod(pending, 0o600);
+  await assert.rejects(readReceipt(context), /Missing or damaged snapshot/);
+  assert.equal((await stat(join(home, '.k-skills/state/receipt.json'))).isFile(), true);
+  assert.equal(await readFile(pending, 'utf8'), encode({ schema: 1, txId: receipt.txId }).toString());
+});
+
+test('a 0600 installer-shaped HOME adoption marker does not skip a damaged 0.1.0 snapshot check', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const receipt = parseStrictJson(await readFile(join(home, '.k-skills/state/receipt.json')), { canonical: true });
+  const snapshotPath = join(home, '.k-skills/state/snapshot.' + receipt.txId + '.json');
+  const snapshot = parseStrictJson(await readFile(snapshotPath), { canonical: true });
+  snapshot.createdServiceDirs = [...snapshot.createdServiceDirs, '/tmp/not-a-real-dir'];
+  await writeFile(snapshotPath, encode(snapshot), { mode: 0o600 });
+  const pending = join(home, '.ks-kit-adopt.pending');
+  await writeFile(pending, encode({ schema: 1 }), { mode: 0o600 });
+  await chmod(pending, 0o600);
+  await assert.rejects(readReceipt(context), /Missing or damaged snapshot/);
+  assert.equal((await stat(join(home, '.k-skills/state/receipt.json'))).isFile(), true);
+  assert.equal(await readFile(pending, 'utf8'), encode({ schema: 1 }).toString());
+});
+
+test('native recovery leaves a 0600 installer-shaped HOME adoption marker in place', async (t) => {
+  const { context, home } = await fixture(t);
+  crash(context, 'applied-file');
+  const pending = join(home, '.ks-kit-adopt.pending');
+  await writeFile(pending, encode({ schema: 1 }), { mode: 0o600 });
+  await chmod(pending, 0o600);
+  const recovery = await readRecovery(context);
+  assert.ok(recovery);
+  await recover(context, recovery);
+  assert.equal(await readFile(pending, 'utf8'), encode({ schema: 1 }).toString());
+});
+
+test('an unrelated HOME adoption marker does not skip a damaged 0.1.0 snapshot check', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const receipt = parseStrictJson(await readFile(join(home, '.k-skills/state/receipt.json')), { canonical: true });
+  const snapshotPath = join(home, '.k-skills/state/snapshot.' + receipt.txId + '.json');
+  const snapshot = parseStrictJson(await readFile(snapshotPath), { canonical: true });
+  snapshot.createdServiceDirs = [...snapshot.createdServiceDirs, '/tmp/not-a-real-dir'];
+  await writeFile(snapshotPath, encode(snapshot), { mode: 0o600 });
+  await writeFile(join(home, '.ks-kit-adopt.pending'), 'personal notes\n');
+  await assert.rejects(readReceipt(context), /Missing or damaged snapshot/);
+  assert.equal((await stat(join(home, '.k-skills/state/receipt.json'))).isFile(), true);
+  assert.equal(await readFile(join(home, '.ks-kit-adopt.pending'), 'utf8'), 'personal notes\n');
 });
 
 test('EXDEV at replacement preserves the previous committed snapshot', async (t) => {
