@@ -384,7 +384,7 @@ def verify_bundled_files(root, bundled):
 
 def expected_package(bundled):
     return {
-        "name": "k-skills", "version": RELEASE_VERSION, "private": False,
+        "name": "ks-kit", "version": RELEASE_VERSION, "private": False,
         "license": "MIT",
         "repository": {"type": "git", "url": "git+https://github.com/Kononov-Sergey/k-skills.git"},
         "type": "module", "os": ["linux"], "engines": {"node": ">=20.19.0"},

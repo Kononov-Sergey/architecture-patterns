@@ -169,7 +169,7 @@ class Archives(unittest.TestCase):
                 if project == source:
                     build.refresh_input_pins(project)
                 build.build(project, cache, out)
-            archive = out / f"k-skills-{version}.tgz"
+            archive = out / f"ks-kit-{version}.tgz"
             assert build.sha(archive.read_bytes()) == json.loads((out / "release-metadata.json").read_text())["sha256"]
             cls.archives.append(archive)
             if project == source:
