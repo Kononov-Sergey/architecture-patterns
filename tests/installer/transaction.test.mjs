@@ -499,8 +499,8 @@ test('native service-dir recovery leaves an unrelated empty .k-skills directory'
   assert.deepEqual((await readdir(home)).sort(), ['.k-skills', 'bin']);
 });
 
-async function markLegacyHomePreexisting(home) {
-  const drop = new Set([join(home, '.k-skills'), join(home, '.ks-kit')]);
+async function markLegacyHomePreexisting(home, extra = []) {
+  const drop = new Set([join(home, '.k-skills'), join(home, '.ks-kit'), ...extra]);
   const strip = (dirs) => (dirs ?? []).filter((dir) => !drop.has(dir));
   const hashes = new Map();
   const state = join(home, '.k-skills/state');
@@ -1223,6 +1223,35 @@ test('adoption recovery leaves a foreign UUID hashed journal temporary file in p
   assert.equal(await readFile(hashed, 'utf8'), 'personal\n');
 });
 
+test('adoption resumes after a crash that left an empty pending adopt temporary file', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const temp = join(home, '.ks-kit-adopt.pending.ks-kit-adopt.tmp');
+  await writeFile(temp, '');
+  const adopted = await readReceipt(context);
+  assert.equal(adopted.entries[0].source, 'ks-kit-bundled');
+  await assert.rejects(stat(temp), { code: 'ENOENT' });
+});
+
+test('adoption resumes after a crash that left an empty snapshot adopt temporary file', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const receipt = parseStrictJson(await readFile(join(home, '.k-skills/state/receipt.json')), { canonical: true });
+  await mkdir(join(home, '.ks-kit/state'), { recursive: true, mode: 0o700 });
+  await rename(join(home, '.k-skills/state/receipt.json'), join(home, '.ks-kit/state/receipt.json'));
+  await rename(join(home, '.k-skills/state/snapshot.' + receipt.txId + '.json'),
+    join(home, '.ks-kit/state/snapshot.' + receipt.txId + '.json'));
+  await writeFile(join(home, '.ks-kit-adopt.pending'), encode({ schema: 1, txId: receipt.txId, adopted: true }),
+    { mode: 0o600 });
+  const temp = join(home, '.ks-kit/state/snapshot.' + receipt.txId + '.json.ks-kit-adopt.tmp');
+  await writeFile(temp, '');
+  const adopted = await readReceipt(context);
+  assert.equal(adopted.entries[0].source, 'ks-kit-bundled');
+  await assert.rejects(stat(temp), { code: 'ENOENT' });
+});
+
 test('adoption resumes after a crash that moved the receipt before the snapshot', async (t) => {
   const { context, home, prepared, plan } = await fixture(t);
   await applyPlan(context, await plan('install', null), prepared, () => {});
@@ -1399,6 +1428,58 @@ test('legacy prepare recovery keeps a pre-existing HOME/.k-skills/state director
   await recover(context, recovery);
   assert.equal((await stat(state)).ino, kept.ino);
   await assert.rejects(stat(join(home, '.ks-kit')), { code: 'ENOENT' });
+});
+
+for (const point of ['apply', 'receipt']) {
+  test(`legacy ${point} recovery keeps a pre-existing HOME/.k-skills/state directory`, async (t) => {
+    const { context, home } = await fixture(t);
+    const state = join(home, '.k-skills/state');
+    await mkdir(state, { recursive: true, mode: 0o700 });
+    await chmod(join(home, '.k-skills'), 0o700);
+    crash(context, point);
+    await relocateToLegacyHome(home);
+    await mkdir(state, { recursive: true, mode: 0o700 });
+    await chmod(join(home, '.k-skills'), 0o700);
+    await markLegacyHomePreexisting(home, [state, join(home, '.ks-kit/state')]);
+    const kept = await stat(state);
+    const recovery = await readRecovery(context);
+    assert.ok(recovery);
+    await recover(context, recovery);
+    assert.equal((await stat(state)).ino, kept.ino);
+  });
+}
+
+test('legacy 0.1.0 adoption leaves a full-shaped journal adopt temporary file from another transaction', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const donor = await fixture(t);
+  crash(donor.context, 'prepare');
+  await relocateToLegacyHome(donor.home);
+  const body = await readFile(join(donor.home, '.k-skills-journal.json'));
+  const temp = join(home, '.ks-kit-journal.json.ks-kit-adopt.tmp');
+  await writeFile(temp, body);
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries.length, 1);
+  assert.deepEqual(await readFile(temp), body);
+});
+
+test('legacy reinstall recovery finishes adoption before a later snapshot hash change', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  crash(context, 'applied-file', 'reinstall');
+  await relocateToLegacyHome(home);
+  await recover(context, await readRecovery(context));
+  await assert.rejects(stat(join(home, '.ks-kit-adopt.pending')), { code: 'ENOENT' });
+  const receipt = await readReceipt(context);
+  const snapshotPath = statePaths(home).snapshot(receipt.txId);
+  const snapshot = parseStrictJson(await readFile(snapshotPath), { canonical: true });
+  const { txId, ...rest } = snapshot;
+  await writeFile(snapshotPath, encode({ txId, ...rest }));
+  const receiptBefore = await readFile(statePaths(home).receipt);
+  await readReceipt(context);
+  assert.deepEqual(await readFile(statePaths(home).receipt), receiptBefore);
+  await assert.rejects(rollbackAvailable(context, await readReceipt(context)), /Missing or damaged snapshot/);
 });
 
 test('adoption leaves an unowned UUID snapshot file in HOME/.k-skills/state', async (t) => {
@@ -1729,6 +1810,100 @@ lock.wait(timeout=2)
   assert.match(child.stdout + child.stderr, /holds the lock/);
   assert.equal((await stat(join(home, '.k-skills/state/receipt.json'))).isFile(), true);
   await assert.rejects(stat(join(home, '.ks-kit/state/receipt.json')), { code: 'ENOENT' });
+});
+
+test('wizard recovery does not adopt a later 0.1.0 journal while HOME is locked', async (t) => {
+  const { context, home } = await fixture(t);
+  crash(context, 'prepare');
+  const child = spawnSync('python3', ['-c', `
+import os, pexpect, subprocess, sys
+from pathlib import Path
+home = Path(os.environ['HOME'])
+cli = sys.argv[1]
+root = sys.argv[2]
+child = pexpect.spawn('node', [cli], env=os.environ, encoding='utf-8', timeout=12)
+child.expect('Действие:')
+recover = subprocess.run(['node', '--input-type=module', '-e', f'''
+import {{ discoverClients }} from "{root}/installer/plan.mjs";
+import {{ loadRelease }} from "{root}/installer/release.mjs";
+import {{ withLocks }} from "{root}/installer/state.mjs";
+import {{ readRecovery, recover }} from "{root}/installer/transaction.mjs";
+const home = process.env.HOME;
+const clients = await discoverClients(process.env, []);
+const release = await loadRelease();
+const context = {{ home, clients, release, env: process.env }};
+await withLocks(home, [], "exclusive", async () => recover(context, await readRecovery(context)));
+'''], env=os.environ, capture_output=True, text=True)
+assert recover.returncode == 0, recover.stderr
+crash = subprocess.run(['node', '--input-type=module', '-e', f'''
+import {{ buildPlan, discoverClients }} from "{root}/installer/plan.mjs";
+import {{ loadRelease, prepareSelection }} from "{root}/installer/release.mjs";
+import {{ withLocks }} from "{root}/installer/state.mjs";
+import {{ applyPlan }} from "{root}/installer/transaction.mjs";
+const home = process.env.HOME;
+const clients = await discoverClients(process.env, []);
+const release = await loadRelease();
+const context = {{ home, clients, release, env: process.env, hook(label) {{
+  if (label === "prepare") process.kill(process.pid, "SIGKILL");
+}} }};
+await withLocks(home, [], "exclusive", async () => {{
+  const prepared = await prepareSelection(release, ["babysit-pr"]);
+  await applyPlan(context, await buildPlan({{ ...context, action: "install", receipt: null, prepared,
+    selection: [{{ client: "codex", scope: "user", id: "babysit-pr" }}] }}), prepared, () => {{}});
+}});
+'''], env=os.environ, capture_output=True, text=True)
+assert crash.returncode != 0
+from pathlib import Path
+import os
+home = Path(os.environ['HOME'])
+# rewrite current crash into a 0.1.0 journal layout
+rewrite = subprocess.run(['node', '--input-type=module', '-e', f'''
+import {{ chmod, mkdir, readdir, readFile, rename, rm, writeFile }} from "node:fs/promises";
+import {{ join }} from "node:path";
+import {{ digest, encode, parseStrictJson }} from "{root}/installer/state.mjs";
+const home = process.env.HOME;
+const rewrite = (value) => JSON.parse(JSON.stringify(value)
+  .replaceAll("ks-kit-bundled", "k-skills-bundled")
+  .replaceAll("/.ks-kit", "/.k-skills")
+  .replaceAll(".ks-kit/", ".k-skills/")
+  .replaceAll(".ks-kit-journal", ".k-skills-journal"));
+await mkdir(join(home, ".k-skills"), {{ mode: 0o700 }});
+try {{ await rename(join(home, ".ks-kit/state"), join(home, ".k-skills/state")); }} catch {{}}
+try {{
+  for (const name of await readdir(join(home, ".k-skills/state"))) {{
+    if (!name.startsWith("snapshot.") || !name.endsWith(".json")) continue;
+    const path = join(home, ".k-skills/state", name);
+    const snapshot = rewrite(parseStrictJson(await readFile(path), {{ canonical: true }}));
+    await writeFile(path, encode(snapshot), {{ mode: 0o600 }});
+  }}
+}} catch {{}}
+const journalPath = join(home, ".ks-kit-journal.json");
+const journal = rewrite(parseStrictJson(await readFile(journalPath), {{ canonical: true }}));
+await writeFile(join(home, ".k-skills-journal.json"), encode(journal), {{ mode: 0o600 }});
+await rm(journalPath);
+await rm(join(home, ".ks-kit"), {{ recursive: true, force: true }});
+'''], env=os.environ, capture_output=True, text=True)
+assert rewrite.returncode == 0, rewrite.stderr
+lock = subprocess.Popen(['flock', '-x', str(home), 'cat'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+lock.stdin.write(b'locked\\n')
+lock.stdin.flush()
+lock.stdout.readline()
+child.sendline('1')
+child.expect(pexpect.EOF)
+print(child.before)
+print('legacy', (home / '.k-skills-journal.json').exists())
+print('native', (home / '.ks-kit-journal.json').exists())
+lock.stdin.close()
+lock.wait(timeout=2)
+`, new URL('../../installer/cli.mjs', import.meta.url).pathname,
+    new URL('../..', import.meta.url).pathname], {
+    env: { ...process.env, HOME: home, PATH: join(home, 'bin') + ':' + process.env.PATH },
+    encoding: 'utf8', timeout: 20000,
+  });
+  assert.equal(child.status, 0, child.stderr || child.stdout);
+  assert.match(child.stdout + child.stderr, /holds the lock/);
+  assert.equal((await stat(join(home, '.k-skills-journal.json'))).isFile(), true);
+  await assert.rejects(stat(join(home, '.ks-kit-journal.json')), { code: 'ENOENT' });
 });
 
 test('EXDEV at replacement preserves the previous committed snapshot', async (t) => {

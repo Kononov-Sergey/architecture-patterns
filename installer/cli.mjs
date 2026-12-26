@@ -93,8 +93,12 @@ async function wizard(context, options, io) {
       (receipt?.entries.length ? 'update' : 'install') : choice;
     if (action === 'verify') return diagnose(context, io, true);
     if (action === 'recover') {
-      const roots = await rootIdentities(context.home, context.lockRoots);
-      const displayed = await readRecovery(context);
+      const displayedState = await withLocks(context.home, context.lockRoots, 'exclusive', async () => ({
+        roots: await rootIdentities(context.home, context.lockRoots),
+        recovery: await readRecovery(context),
+      }));
+      const roots = displayedState.roots;
+      const displayed = displayedState.recovery;
       if (!displayed) {
         write('Активного журнала нет.');
         return 0;

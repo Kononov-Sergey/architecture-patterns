@@ -234,13 +234,7 @@ async function readCanonical(path, maxBytes) {
 async function writeCanonical(path, value) {
   const temp = path + '.ks-kit-adopt.tmp';
   if (await pathExists(temp)) {
-    let owned = false;
-    try {
-      owned = ownedAdoptTemp(temp, parseStrictJson(await readFile(temp), { canonical: true, maxBytes: 128 << 20 }));
-    } catch (error) {
-      if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
-    }
-    requireThat(owned, 'Unrecognized temporary file: ' + temp);
+    requireThat(await adoptTempOwned(temp), 'Unrecognized temporary file: ' + temp);
     await unlink(temp);
   }
   const file = await open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL |
@@ -320,16 +314,54 @@ function ownedAdoptTemp(path, value) {
     Array.isArray(value.affectedDirs) && value.affectedDirs.length > 0 && Object.hasOwn(value, 'before');
 }
 
-async function refuseUnrecognizedJournalAdoptTemp(home) {
-  const temp = statePaths(home).journal + '.ks-kit-adopt.tmp';
-  if (!(await pathExists(temp))) return;
-  let owned = false;
+function homeFromAdoptPath(path) {
+  if (path.endsWith('/.ks-kit-adopt.pending') || path.endsWith('/.ks-kit-adopt.pending.ks-kit-adopt.tmp') ||
+    path.endsWith('/.ks-kit-journal.json') || path.endsWith('/.ks-kit-journal.json.ks-kit-adopt.tmp')) {
+    return dirname(path);
+  }
+  const marker = '/.ks-kit/';
+  const index = path.lastIndexOf(marker);
+  return index === -1 ? null : path.slice(0, index);
+}
+
+async function incompleteAdoptTemp(path) {
   try {
-    owned = ownedAdoptTemp(temp, parseStrictJson(await readFile(temp), { canonical: true, maxBytes: 128 << 20 }));
+    const info = await lstat(path);
+    if (!info.isFile()) return false;
+    const bytes = await readFile(path);
+    if (bytes.length === 0) return true;
+    parseStrictJson(bytes, { canonical: false, maxBytes: 128 << 20 });
+    return false;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    if (error instanceof Conflict) {
+      const text = (await readFile(path)).toString('utf8').trimStart();
+      return text.startsWith('{') || text.startsWith('[');
+    }
+    throw error;
+  }
+}
+
+async function adoptTempOwned(path) {
+  try {
+    const value = parseStrictJson(await readFile(path), { canonical: true, maxBytes: 128 << 20 });
+    if (!ownedAdoptTemp(path, value)) return false;
+    const home = homeFromAdoptPath(path);
+    const txId = home && await currentAdoptionTxId(home);
+    return Boolean(txId && value.txId === txId);
   } catch (error) {
     if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
   }
-  requireThat(owned, 'Unrecognized temporary file: ' + temp);
+  if (!(await incompleteAdoptTemp(path))) return false;
+  if (path.endsWith('/.ks-kit-adopt.pending.ks-kit-adopt.tmp')) return true;
+  const home = homeFromAdoptPath(path);
+  return Boolean(home && await ownedAdoptionPending(home));
+}
+
+async function refuseUnrecognizedJournalAdoptTemp(home) {
+  const temp = statePaths(home).journal + '.ks-kit-adopt.tmp';
+  if (!(await pathExists(temp))) return;
+  requireThat(await adoptTempOwned(temp), 'Unrecognized temporary file: ' + temp);
 }
 
 async function removeAdoptTemps(home) {
@@ -344,8 +376,7 @@ async function removeAdoptTemps(home) {
   }
   for (const path of owned) {
     try {
-      const value = parseStrictJson(await readFile(path), { canonical: true, maxBytes: 128 << 20 });
-      if (ownedAdoptTemp(path, value)) await unlink(path);
+      if (await adoptTempOwned(path)) await unlink(path);
     } catch (error) {
       if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
     }
@@ -850,8 +881,7 @@ async function ownedStateName(home, dir, name) {
   }
   if (new RegExp(`^snapshot\\.${legacyUuid}\\.json\\.ks-kit-adopt\\.tmp$`).test(name)) {
     try {
-      return ownedAdoptTemp(join(dir, name), parseStrictJson(await readFile(join(dir, name)),
-        { canonical: true, maxBytes: 128 << 20 }));
+      return await adoptTempOwned(join(dir, name));
     } catch (error) {
       if (error.code !== 'ENOENT' && !(error instanceof Conflict)) throw error;
       return false;
@@ -862,7 +892,7 @@ async function ownedStateName(home, dir, name) {
   return legacyName !== name && await ownedLegacyTemp(home, dir, legacyName);
 }
 
-async function moveOwnedEntries(from, to, owned) {
+async function moveOwnedEntries(from, to, owned, keepEmpty = false) {
   if (!(await pathExists(from))) return false;
   await ensureDir(dirname(to));
   await ensureDir(to);
@@ -873,15 +903,15 @@ async function moveOwnedEntries(from, to, owned) {
     await rename(join(from, name), join(to, name));
     moved = true;
   }
-  await removeEmptyDir(from);
+  if (!keepEmpty) await removeEmptyDir(from);
   return moved;
 }
 
 export async function finishAdoption(home, recoveredTxId = null) {
   const pending = await readAdoptionPending(home);
   if (!pending) return;
-  const txId = recoveredTxId ?? await currentAdoptionTxId(home);
-  if (txId === null || pending.txId !== txId) return;
+  const current = await currentAdoptionTxId(home);
+  if (pending.txId !== recoveredTxId && pending.txId !== current) return;
   await unlink(adoptionPendingPath(home));
 }
 
@@ -1003,6 +1033,25 @@ async function adoptionRoots(home, selectedRoots = []) {
     receipts.push(journal.before, journal.after);
   }
   return [...new Set([...receiptRoots(...receipts), ...selectedRoots])];
+}
+
+async function installerCreatedServiceDir(home, dir) {
+  const owned = new Set([dir, dir.replace(join(home, '.ks-kit'), join(home, '.k-skills')),
+    dir.replace(join(home, '.k-skills'), join(home, '.ks-kit'))]);
+  const owns = (dirs) => (dirs ?? []).some((item) => owned.has(item));
+  for (const journalPath of [statePaths(home).journal, join(home, '.k-skills-journal.json')]) {
+    if (await ownedJournalFile(journalPath) && owns((await readCanonical(journalPath, 64 << 20)).createdServiceDirs)) {
+      return true;
+    }
+  }
+  for (const state of [statePaths(home).state, join(home, '.k-skills/state')]) {
+    if (!(await pathExists(state))) continue;
+    for (const name of await readdir(state)) {
+      if (!(await installerSnapshotToRead(home, state, name))) continue;
+      if (owns((await readCanonical(join(state, name), 128 << 20)).createdServiceDirs)) return true;
+    }
+  }
+  return false;
 }
 
 async function installerCreatedKitHome(home) {
@@ -1130,9 +1179,11 @@ export async function adoptLegacyHome(home, selectedRoots = []) {
   }
   await renameLegacyTemps(home, home);
   const movedState = legacyInstall && (await ownedLegacyState(home) || await ownedLegacyTemps(home)) ?
-    await moveOwnedEntries(legacyState, currentState, (name) => ownedStateName(home, legacyState, name)) : false;
+    await moveOwnedEntries(legacyState, currentState, (name) => ownedStateName(home, legacyState, name),
+      !(await installerCreatedServiceDir(home, legacyState))) : false;
   const movedTemplates = moveTemplates ?
-    await moveOwnedEntries(legacyTemplates, currentTemplates, (name) => ownedTemplates.has(name)) : false;
+    await moveOwnedEntries(legacyTemplates, currentTemplates, (name) => ownedTemplates.has(name),
+      !(await installerCreatedServiceDir(home, legacyTemplates))) : false;
   if (await adoptionPendingExists(home)) await removeAdoptTemps(home);
   const changed = await rewriteLegacyState(home);
   if (legacyInstall && await installerCreatedKitHome(home)) await removeEmptyDir(legacyDir);
