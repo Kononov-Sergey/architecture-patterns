@@ -607,6 +607,68 @@ test('native snapshot hash mismatch stays detectable after adoption reads', asyn
   await assert.rejects(rollbackAvailable(context, after), /Missing or damaged snapshot/);
 });
 
+test('legacy snapshot hash mismatch stays detectable after adoption', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const receiptPath = join(home, '.k-skills/state/receipt.json');
+  const receipt = parseStrictJson(await readFile(receiptPath), { canonical: true });
+  const snapshotPath = join(home, '.k-skills/state', 'snapshot.' + receipt.txId + '.json');
+  const snapshot = parseStrictJson(await readFile(snapshotPath), { canonical: true });
+  snapshot.createdTargetDirs = [];
+  snapshot.affectedDirs = [...new Set([home, join(home, '.k-skills/state'),
+    ...snapshot.operations.map(({ path }) => dirname(path)),
+    ...snapshot.createdServiceDirs.flatMap((dir) => [dir, dirname(dir)])])]
+    .sort((a, b) => a.length - b.length || a.localeCompare(b));
+  await writeFile(snapshotPath, encode(snapshot), { mode: 0o600 });
+  await assert.rejects(readReceipt(context), /Missing or damaged snapshot/);
+  const kept = parseStrictJson(await readFile(receiptPath), { canonical: true });
+  assert.equal(kept.snapshotHash, receipt.snapshotHash);
+  await assert.rejects(readReceipt(context), /Missing or damaged snapshot/);
+});
+
+test('legacy workspace at HOME/.k-skills/templates stays in place after adoption', async (t) => {
+  const { context, home, workspace } = await workspaceFixture(t, join('.k-skills', 'templates'));
+  await relocateToLegacyHome(home);
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries[0].root, workspace);
+  assert.equal((await stat(join(workspace, '.agents/skills/babysit-pr/scripts/pr-wait'))).mode & 0o7777, 0o700);
+  await assert.rejects(stat(join(home, '.ks-kit/templates')), { code: 'ENOENT' });
+  assert.equal(await rollbackAvailable(context, receipt), true);
+});
+
+test('legacy user templates still move when they are not a workspace', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const templates = join(home, '.k-skills/templates');
+  await mkdir(templates, { mode: 0o700 });
+  await writeFile(join(templates, 'keep.txt'), 'templates\n');
+  await readReceipt(context);
+  assert.equal(await readFile(join(home, '.ks-kit/templates/keep.txt'), 'utf8'), 'templates\n');
+  await assert.rejects(stat(templates), { code: 'ENOENT' });
+});
+
+test('native workspace named project/.k-skills-journal stays rollbackable after verify reads', async (t) => {
+  const { context, workspace } = await workspaceFixture(t, join('project', '.k-skills-journal'));
+  const receipt = await readReceipt(context);
+  assert.equal(receipt.entries[0].root, workspace);
+  assert.equal(await rollbackAvailable(context, receipt), true);
+});
+
+test('adoption leaves unrelated HOME journal-prefix files intact', async (t) => {
+  const { context, home, prepared, plan } = await fixture(t);
+  await applyPlan(context, await plan('install', null), prepared, () => {});
+  await relocateToLegacyHome(home);
+  const legacyNotes = join(home, '.k-skills-journal.personal-notes');
+  const currentNotes = join(home, '.ks-kit-journal.personal-notes');
+  await writeFile(legacyNotes, 'my notes');
+  await writeFile(currentNotes, 'separate notes');
+  await readReceipt(context);
+  assert.equal(await readFile(legacyNotes, 'utf8'), 'my notes');
+  assert.equal(await readFile(currentNotes, 'utf8'), 'separate notes');
+});
+
 test('legacy snapshot temporary file is cleaned after adoption', async (t) => {
   const { context, home } = await fixture(t);
   crash(context, 'before-rename');
