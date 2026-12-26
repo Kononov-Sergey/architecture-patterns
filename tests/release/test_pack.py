@@ -298,6 +298,9 @@ class PackTests(unittest.TestCase):
 
         cases = [
             ("valid", lambda root: None, None, None),
+            ("old package name", lambda root: edit_json(root, "release/package.json",
+                                                        lambda data: data.update(name="k-skills")),
+             "npm package metadata", "Package metadata"),
             ("private", lambda root: edit_json(root, "release/package.json", lambda data: data.update(private=0)),
              "npm package metadata", "Package metadata"),
             ("license metadata", lambda root: edit_json(root, "release/package.json",
